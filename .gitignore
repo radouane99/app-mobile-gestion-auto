@@ -1,6 +1,8 @@
 # Build intermediates & temporary directories
 build/
 tmp/
+__pycache__/
+*.pyc
 tests-backup/
 tests-lock/
 tests-native/
@@ -15,3 +17,4 @@ tools/*.keystore
 
 # Older archived APK builds (keep latest AutoCarnet.apk & AutoCarnet-Radouane.apk)
 dist/AutoCarnet-public-*.apk
+

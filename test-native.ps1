@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
+New-Item -ItemType Directory -Force build\native-test | Out-Null
 & node tests-v29.cjs
 if($LASTEXITCODE -ne 0){throw "Tests finance échoués"}
 & node tests-v28.cjs
