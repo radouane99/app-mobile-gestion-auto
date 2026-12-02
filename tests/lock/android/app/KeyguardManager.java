@@ -1,0 +1,1 @@
+package android.app;import android.content.Intent;public class KeyguardManager {public boolean secure=true;public boolean isDeviceSecure(){return secure;}public Intent createConfirmDeviceCredentialIntent(String title,String detail){return secure?new Intent("credential"):null;}}

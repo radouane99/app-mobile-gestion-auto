@@ -1,0 +1,1 @@
+package android.view;public class View {public static final int VISIBLE=0,INVISIBLE=4,GONE=8;public int visibility=VISIBLE;public void setVisibility(int v){visibility=v;}public interface OnClickListener {void onClick(View view);}public void setPadding(int l,int t,int r,int b){}public void setBackgroundColor(int c){}public void setOnClickListener(OnClickListener l){}}

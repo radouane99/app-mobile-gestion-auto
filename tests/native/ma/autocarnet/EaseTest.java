@@ -1,0 +1,9 @@
+package ma.autocarnet;
+import org.json.*;import java.io.*;import java.nio.file.*;import android.content.Context;
+public class EaseTest{
+ public static void main(String[] args)throws Exception{
+  JSONObject d=new JSONObject(Files.readString(Paths.get("build/ease-fixture.json")));if(EngineCoach.cycles(d).size()!=1)throw new AssertionError("Unknown quantity cycle");if(Math.abs(EngineCoach.cycles(d).get(0).getDouble("rate")-6)>1e-9)throw new AssertionError();if(EngineCoach.month(d,"2026-10").getBoolean("complete"))throw new AssertionError();
+  ByteArrayOutputStream pdf=new ByteArrayOutputStream();ReportPdf.write(d,"2026-10",pdf);String commands=pdf.toString("UTF-8");if(!commands.contains("Litres non renseignés")||commands.contains("Infinity")||commands.contains("NaN"))throw new AssertionError();Files.write(Paths.get("build/ease-report-commands.json"),pdf.toByteArray());
+  File folder=Files.createTempDirectory(new File("build").toPath(),"trash-test-").toFile();Context a=new Context(new File(folder,"source")),b=new Context(new File(folder,"restored"));byte[] photo="EXEMPLE PHOTO CORBEILLE".getBytes("UTF-8");String id=Store.hash(photo)+".jpg";Files.write(Store.photo(a,id).toPath(),photo);JSONObject e=d.getJSONArray("entries").getJSONObject(0);e.put("photos",new JSONArray().put(new JSONObject().put("id",id).put("kind","facture")));d.getJSONArray("entries").remove(0);d.put("trash",new JSONArray().put(new JSONObject().put("entry",e).put("index",0).put("deletedAt","2026-10-28T12:00:00Z")));ByteArrayOutputStream zip=new ByteArrayOutputStream();Store.exportZip(a,d.toString(),zip);String restored=Store.importFile(b,new ByteArrayInputStream(zip.toByteArray()));if(!Store.photo(b,id).exists()||new JSONObject(restored).getJSONArray("trash").length()!=1)throw new AssertionError("Trash photo lost");System.out.println("Litres inconnus : parité des cycles et PDF ; corbeille et photos restaurées depuis ZIP vérifiées.");
+ }
+}

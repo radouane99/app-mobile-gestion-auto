@@ -1,0 +1,3 @@
+package ma.autocarnet;
+import org.json.*;import java.nio.file.*;
+public class OilBudgetTest {public static void main(String[] args)throws Exception{JSONObject d=new JSONObject(Files.readString(Path.of("build/oil-budget-fixture.json")));if(OilBudget.next(d)!=980)throw new AssertionError("Third cycle");JSONArray entries=d.getJSONArray("entries");entries.remove(entries.length()-1);if(OilBudget.next(d)!=800)throw new AssertionError("Second cycle");entries.remove(entries.length()-1);if(OilBudget.next(d)!=800)throw new AssertionError("First cycle");System.out.println("Native oil budget matches JS: 800 / 800 / 980 DH.");}}

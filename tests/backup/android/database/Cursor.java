@@ -1,0 +1,1 @@
+package android.database;public class Cursor implements AutoCloseable {private final String name;public Cursor(String n){name=n;}public boolean moveToFirst(){return true;}public String getString(int col){return name;}public void close(){}}

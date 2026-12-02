@@ -1,0 +1,1 @@
+package android.widget;import android.content.Context;import android.view.View;public class TextView extends View {public TextView(Context c){}public void setText(String s){}public void setTextSize(float size){}public void setTextColor(int color){}public void setGravity(int g){}}

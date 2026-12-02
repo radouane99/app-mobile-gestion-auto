@@ -3,9 +3,6 @@ build/
 tmp/
 __pycache__/
 *.pyc
-tests-backup/
-tests-lock/
-tests-native/
 output/
 
 # Local Android SDK & Private Keystore

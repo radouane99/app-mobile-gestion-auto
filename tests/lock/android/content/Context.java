@@ -1,0 +1,1 @@
+package android.content;public class Context {private final java.util.Map<String,SharedPreferences> prefs=new java.util.HashMap<>();public SharedPreferences getSharedPreferences(String name,int mode){return prefs.computeIfAbsent(name,x->new SharedPreferences());}}

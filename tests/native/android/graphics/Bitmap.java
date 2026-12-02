@@ -1,0 +1,1 @@
+package android.graphics;public class Bitmap {public String path;private int width,height;public Bitmap(String p,int w,int h){path=p;width=w;height=h;}public int getWidth(){return width;}public int getHeight(){return height;}public void recycle(){}}

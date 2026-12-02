@@ -1,0 +1,1 @@
+package android.widget;import android.content.Context;import android.view.View;public class FrameLayout extends View {public FrameLayout(Context c){}public void addView(View v,LayoutParams p){}public static class LayoutParams {public LayoutParams(int w,int h){}}}

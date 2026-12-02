@@ -1,0 +1,1 @@
+package android.widget;import android.content.Context;import android.view.View;public class LinearLayout extends View {public static final int VERTICAL=1;public LinearLayout(Context c){}public void setOrientation(int o){}public void setGravity(int g){}public void addView(View v){}}
