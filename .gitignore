@@ -1,5 +1,6 @@
 # Build intermediates & temporary directories
 build/
+bin/
 tmp/
 __pycache__/
 *.pyc

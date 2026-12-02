@@ -1,0 +1,18 @@
+{
+  "java.project.sourcePaths": [
+    "app/src/main/java"
+  ],
+  "java.project.referencedLibraries": [
+    "tools/sdk/android-35/android.jar"
+  ],
+  "java.project.outputPath": "build/vscode-bin",
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/build/**",
+    "**/dist/**",
+    "**/tools/**",
+    "**/tests/**",
+    "**/personal/**"
+  ]
+}
