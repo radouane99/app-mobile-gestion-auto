@@ -56,12 +56,66 @@ function computeSmartLiters(cost, unitPrice) {
   return Math.round((c / p) * 100) / 100;
 }
 
+const QUICK_COST_PRESETS = {
+  fuel: [100, 150, 200, 300, 500],
+  wash: [30, 40, 50, 70],
+  parking: [5, 10, 20, 50],
+  oil: [350, 450, 550, 700],
+  repair: [100, 200, 300, 500],
+  inspection: [250, 300, 350],
+  insurance: [1800, 2200, 2600, 3200],
+  vignette: [350, 700, 1500]
+};
+
+function smartPhotoScanForType(type) {
+  const kind = type === 'reading' ? 'compteur' : type === 'fuel' ? 'pompe' : 'facture';
+  if ($('photoFirst')) $('photoFirst').value = 'on';
+  if ($('photoKind')) $('photoKind').value = kind;
+  const drawer = $('photos')?.closest('details');
+  if (drawer) drawer.open = true;
+  if (typeof addPhoto === 'function') addPhoto(true);
+}
+
 function installSmartFormEnhancements(e, id) {
   const form = $('form');
   if (!form || !$('type')) return;
   const type = e.type || $('type').value;
 
-  // A. Smart Fuel Box (Station chips + Quick DH amounts + Auto-Liters from Unit Price)
+  // 0. Top 1-Tap Camera Auto-Fill Banner (zero typing needed!)
+  if (!$('smartPhotoHero') && ['fuel', 'reading', 'oil', 'repair', 'wash', 'insurance', 'vignette', 'inspection', 'other', 'tires'].includes(type)) {
+    const photoHero = document.createElement('button');
+    photoHero.type = 'button';
+    photoHero.id = 'smartPhotoHero';
+    photoHero.className = 'smart-photo-hero';
+    photoHero.innerHTML = type === 'reading'
+      ? `📷 <span><b>${spText('Photographier le compteur', 'Snap the odometer', 'صوّر العداد ديال الطوموبيل')}</b><small>${spText('Le kilométrage se remplit automatiquement', 'Kilometers fill automatically', 'الرقم كيتعمر بوحدو تلقائياً')}</small></span>`
+      : type === 'fuel'
+        ? `📷 <span><b>${spText('Photographier la pompe / reçu', 'Snap the fuel pump / receipt', 'صوّر البومبا أو الورقة')}</b><small>${spText('Montant et litres détectés automatiquement', 'Amount & liters auto-filled', 'الثمن واللترات كيتعمرو بوحدهم')}</small></span>`
+        : `📷 <span><b>${spText('Photographier la facture', 'Snap the receipt', 'صوّر الفاتورة')}</b><small>${spText('Montant et date lus automatiquement', 'Amount & date auto-filled', 'الثمن والتاريخ كيتعمرو بوحدهم')}</small></span>`;
+    photoHero.onclick = () => smartPhotoScanForType(type);
+    form.prepend(photoHero);
+  }
+
+  // A. Quick DH Amount Chips for ALL common expenses (non-fuel too!)
+  const costBox = $('costfields');
+  const presets = QUICK_COST_PRESETS[type];
+  if (costBox && presets && !$('smartQuickAmounts') && type !== 'fuel') {
+    const wrap = document.createElement('div');
+    wrap.id = 'smartQuickAmounts';
+    wrap.className = 'smart-quick-amounts';
+    wrap.innerHTML = `<div class="smart-chips">${presets.map(v => `<button type="button" class="smart-chip" data-quick-cost="${v}">${v} DH</button>`).join('')}</div>`;
+    costBox.appendChild(wrap);
+    wrap.querySelectorAll('[data-quick-cost]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if ($('cost')) {
+          $('cost').value = btn.dataset.quickCost;
+          $('cost').dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    });
+  }
+
+  // B. Smart Fuel Box — Ultra-Simple 2-Tap Mode (Amount -> Automatic Liters!)
   const fuelBox = $('fuelfields');
   if (fuelBox && !$('smartFuelPanel')) {
     const detectedSt = SMART_STATIONS.find(s => (e.note || '').toLowerCase().includes(s.toLowerCase())) || '';
@@ -71,41 +125,59 @@ function installSmartFormEnhancements(e, id) {
     panel.className = 'smart-fuel-panel';
     panel.innerHTML = `
       <div class="smart-chip-group">
-        <small class="muted">${spText('Montant rapide', 'Quick amount', 'مبلغ سريع')}</small>
+        <small class="muted">${spText('Montant rapide (1 clic)', 'Quick amount (1 tap)', 'اختار المبلغ بضغطة وحدة')}</small>
         <div class="smart-chips">
           ${[100, 150, 200, 300, 500].map(v => `<button type="button" class="smart-chip" data-quick-cost="${v}">${v} DH</button>`).join('')}
         </div>
       </div>
-      <div class="smart-chip-group" style="margin-top:8px">
-        <small class="muted">${spText('Station (mémorise le prix/L)', 'Station (remembers price/L)', 'المحطة (تحفظ ثمن اللتر)')}</small>
-        <div class="smart-chips">
-          ${SMART_STATIONS.map(st => `<button type="button" class="smart-chip ${detectedSt === st ? 'selected' : ''}" data-station="${esc(st)}">${esc(st)}</button>`).join('')}
+      <div id="smartAutoSummary" class="smart-auto-summary"></div>
+      <details class="smart-fuel-more">
+        <summary>⚙️ ${spText('Changer le prix/L ou choisir la station', 'Change price/L or pick station', 'تبديل ثمن اللتر أو اختيار المحطة')} (<b id="smartPriceBadge">${n(initialPrice, 2)} DH/L</b>)</summary>
+        <div class="smart-chip-group" style="margin-top:8px">
+          <small class="muted">${spText('Station (mémorise le prix/L)', 'Station (remembers price/L)', 'المحطة (تحفظ ثمن اللتر)')}</small>
+          <div class="smart-chips">
+            ${SMART_STATIONS.map(st => `<button type="button" class="smart-chip ${detectedSt === st ? 'selected' : ''}" data-station="${esc(st)}">${esc(st)}</button>`).join('')}
+          </div>
         </div>
-      </div>
-      <div class="smart-price-row">
-        <label for="smartUnitPrice">⚡ ${spText('Prix station (DH / L) · calcul litres auto', 'Station price (DH / L) · auto liters', 'ثمن اللتر فالمحطة · حساب اللترات تلقائياً')}</label>
-        <input id="smartUnitPrice" type="number" min="1" max="50" step="0.01" value="${initialPrice}" inputmode="decimal">
-        <small id="smartFuelHint" class="val-green" style="display:block;margin-top:4px;font-size:11px"></small>
-      </div>
+        <div class="smart-price-row">
+          <label for="smartUnitPrice">⚡ ${spText('Prix au litre affiché à la station (DH / L)', 'Station price per liter (DH / L)', 'ثمن اللتر فالمحطة (درهم / لتر)')}</label>
+          <input id="smartUnitPrice" type="number" min="1" max="50" step="0.01" value="${initialPrice}" inputmode="decimal">
+        </div>
+      </details>
     `;
     fuelBox.prepend(panel);
 
+    // Fold manual liters / full tank / helper text into clean optional drawer on new fuel entries
+    if (!id && !$('smartManualLitersFold')) {
+      const litersLbl = fuelBox.querySelector('label[for="liters"]');
+      const fullChk = fuelBox.querySelector('label.check');
+      const unitNote = $('unitprice');
+      const missHelp = $('missingFuelHelp');
+      const fold = document.createElement('details');
+      fold.id = 'smartManualLitersFold';
+      fold.className = 'smart-fuel-more';
+      fold.innerHTML = `<summary>🔧 ${spText('Litres manuels & plein complet (facultatif)', 'Manual liters & full tank (optional)', 'تعديل اللترات يدوياً أو بليان كامل (اختياري)')}</summary>`;
+      [litersLbl, $('liters'), unitNote, fullChk, missHelp].forEach(node => { if (node) fold.appendChild(node); });
+      fuelBox.appendChild(fold);
+    }
+
     let activeStation = detectedSt;
     let manualLitersLock = !!(id && e.liters > 0);
-    const costEl = $('cost'), litersEl = $('liters'), priceEl = $('smartUnitPrice'), hintEl = $('smartFuelHint');
+    const costEl = $('cost'), litersEl = $('liters'), priceEl = $('smartUnitPrice'), sumEl = $('smartAutoSummary'), badgeEl = $('smartPriceBadge');
 
     function syncLitersFromCost() {
       if ($('type')?.value !== 'fuel') return;
       const c = Number(costEl?.value), p = Number(priceEl?.value);
+      if (badgeEl && p > 0) badgeEl.textContent = n(p, 2) + ' DH/L';
       if (c > 0 && p > 0) {
         const calc = computeSmartLiters(c, p);
         if (calc !== null && !manualLitersLock) {
           litersEl.value = calc;
           if ($('unitprice')) $('unitprice').textContent = spText('Prix station : ', 'Station price: ', 'ثمن اللتر: ') + money(p) + ' / L';
-          if (hintEl) hintEl.textContent = '⚡ ' + spText(`Automatique : ${c} DH ÷ ${n(p, 2)} DH/L = ${calc} L`, `Auto: ${c} DH ÷ ${n(p, 2)} DH/L = ${calc} L`, `تلقائياً: ${c} درهم ÷ ${n(p, 2)} = ${calc} لتر`);
+          if (sumEl) sumEl.innerHTML = `⚡ <b>${n(calc, 2)} L</b> <span>${spText(`calculés automatiquement (${n(p, 2)} DH/L${activeStation ? ' · ' + activeStation : ''})`, `calculated automatically (${n(p, 2)} DH/L)`, `محسوبين تلقائياً (${n(p, 2)} درهم/لتر${activeStation ? ' · ' + activeStation : ''})`)}</span>`;
         }
-      } else if (hintEl) {
-        hintEl.textContent = spText('Tapez juste le montant en DH : les litres se calculent seuls.', 'Just type the amount in DH: liters fill automatically.', 'كتب غير الثمن بالدرهم: اللترات كيتحسبو بوحدهم.');
+      } else if (sumEl) {
+        sumEl.innerHTML = `⚡ <span>${spText('Tapez juste le montant en DH : les litres se calculent tout seuls !', 'Just enter the amount in DH: liters fill automatically!', 'كتب غير المبلغ بالدرهم: اللترات كيتحسبو بوحدهم!')}</span>`;
       }
     }
 
@@ -125,7 +197,8 @@ function installSmartFormEnhancements(e, id) {
         if (derived >= 1 && derived <= 50) {
           priceEl.value = derived;
           rememberSmartFuelPrice(derived, activeStation);
-          if (hintEl) hintEl.textContent = spText('Litres saisis manuellement · prix/L mis à jour.', 'Manual liters · price/L updated.', 'لترات يدوية · تم تحديث ثمن اللتر.');
+          if (badgeEl) badgeEl.textContent = n(derived, 2) + ' DH/L';
+          if (sumEl) sumEl.innerHTML = `✓ <b>${n(l, 2)} L</b> <span>(${n(derived, 2)} DH/L)</span>`;
         }
       }
     });
@@ -155,10 +228,15 @@ function installSmartFormEnhancements(e, id) {
       });
     });
 
+    // Move costfields right above fuelfields and move optional km/note/coach into one tidy drawer for new fuel entries!
+    if (!id && costBox) {
+      costBox.insertAdjacentElement('afterend', fuelBox);
+    }
+
     syncLitersFromCost();
   }
 
-  // B. Smart Odometer Helper (shows current km + quick delta chips + OCR shortcut)
+  // C. Smart Odometer Helper (shows current km + quick delta chips + OCR shortcut)
   const kmEl = $('km');
   if (kmEl && !$('smartKmHelper')) {
     const curKm = currentKm();
@@ -179,9 +257,35 @@ function installSmartFormEnhancements(e, id) {
         kmEl.dispatchEvent(new Event('input', { bubbles: true }));
       });
     });
+
+    // For brand-new optional-km expenses (fuel, wash, parking, insurance, vignette, inspection), tuck km into a tidy optional fold so user isn't overwhelmed!
+    const kmOptionalTypes = ['fuel', 'wash', 'parking', 'insurance', 'vignette', 'inspection', 'subscription'];
+    if (!id && kmOptionalTypes.includes(type) && !$('smartOptionalKmFold')) {
+      const kmLbl = form.querySelector('label[for="km"]');
+      const kmHelpP = helper.nextElementSibling?.classList?.contains('muted') ? helper.nextElementSibling : null;
+      const kmFold = document.createElement('details');
+      kmFold.id = 'smartOptionalKmFold';
+      kmFold.className = 'smart-fuel-more';
+      kmFold.innerHTML = `<summary>📍 ${spText('Ajouter le compteur km (facultatif)', 'Add odometer km (optional)', 'إضافة العداد الكيلومتري (اختياري)')}</summary>`;
+      [kmLbl, kmEl, helper, kmHelpP].forEach(node => { if (node) kmFold.appendChild(node); });
+      const submitBtn = form.querySelector('button.primary[type="submit"]') || form.querySelector('button.primary');
+      if (submitBtn) submitBtn.before(kmFold);
+    }
   }
 
-  // C. Smart Document Auto-Dates (Assurance / Vignette / Visite Technique)
+  // Tuck Coach & Note cleanly when creating a brand-new fuel/simple entry
+  if (!id && ['fuel', 'wash', 'parking'].includes(type)) {
+    const coachBox = $('coachFields');
+    if (coachBox && !coachBox.closest('details')) {
+      const cFold = document.createElement('details');
+      cFold.className = 'smart-fuel-more';
+      cFold.innerHTML = `<summary>📊 ${spText('Conditions de conduite (facultatif)', 'Driving context (optional)', 'ظروف السياقة (اختياري)')}</summary>`;
+      coachBox.before(cFold);
+      cFold.appendChild(coachBox);
+    }
+  }
+
+  // D. Smart Document Auto-Dates (Assurance / Vignette / Visite Technique)
   if (!id && ['insurance', 'vignette', 'inspection'].includes(type)) {
     applySmartDocDates(type);
   }
@@ -734,3 +838,158 @@ switchType = function(t) {
     applySmartDocDates(t);
   }
 };
+
+// ===========================================================================
+// 8. 1-GLANCE CAR HEALTH CARD (حالة سيارتي بنظرة وحدة) & VOICE / MAGIC BAR
+// ===========================================================================
+function computeCarHealth() {
+  const alerts = [];
+  const today = L.day();
+  const km = currentKm();
+
+  // Check oil due
+  const lastOil = L.sorted(data).filter(e => e.type === 'oil').at(-1);
+  if (lastOil) {
+    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval, months: data.vehicle.oilMonths, warnKm: 500 };
+    const remKm = (lastOil.km + plan.km) - km;
+    const nextDt = L.addMonths(lastOil.date, plan.months);
+    const remDays = L.days(today, nextDt) - 1;
+    if (remKm <= 0 || remDays <= 0) {
+      alerts.push({ level: 'red', text: spText('Vidange à faire maintenant !', 'Oil change due now!', 'وقت الفيدانج وصل دابا!'), btn: spText('Enregistrer', 'Log oil', 'سجّل الفيدانج'), action: "openForm('oil')" });
+    } else if (remKm <= (plan.warnKm || 500) || remDays <= 20) {
+      alerts.push({ level: 'amber', text: spText(`Vidange bientôt : ${n(remKm)} km restants`, `Oil change soon: ${n(remKm)} km left`, `الفيدانج قريب: باقي ${n(remKm)} كم`), btn: spText('Préparer', 'Prepare', 'وجد الورقة'), action: "navigate('garageSheet')" });
+    }
+  }
+
+  // Check insurance / inspection / vignette expiry
+  const docNames = {
+    insurance: spText('Assurance', 'Insurance', 'التأمين'),
+    inspection: spText('Visite technique', 'Inspection', 'الفحص التقني'),
+    vignette: spText('Vignette', 'Vignette', 'الضريبة السنوية')
+  };
+  for (const type of ['insurance', 'inspection', 'vignette']) {
+    const last = (data.entries || []).filter(e => e.type === type && e.coverageEnd).sort((a, b) => a.coverageEnd.localeCompare(b.coverageEnd)).at(-1);
+    if (!last) continue;
+    const days = L.days(today, last.coverageEnd) - 1;
+    if (days < 0) {
+      alerts.push({ level: 'red', text: spText(`${docNames[type]} expirée depuis ${Math.abs(days)} j !`, `${docNames[type]} expired ${Math.abs(days)}d ago!`, `${docNames[type]} سالات منذ ${Math.abs(days)} يوم!`), btn: spText('Renouveler', 'Renew', 'تجديد'), action: `openForm('${type}')` });
+    } else if (days <= 30) {
+      alerts.push({ level: 'amber', text: spText(`${docNames[type]} expire dans ${days} j`, `${docNames[type]} expires in ${days}d`, `${docNames[type]} غادي تسالي خلال ${days} يوم`), btn: type === 'inspection' ? spText('Checklist', 'Checklist', 'قائمة التحضير') : spText('Voir', 'View', 'شوف'), action: type === 'inspection' ? "navigate('visiteCheck')" : "navigate('documents')" });
+    }
+  }
+
+  if (alerts.some(a => a.level === 'red')) return { status: 'red', top: alerts.find(a => a.level === 'red'), count: alerts.length };
+  if (alerts.length) return { status: 'amber', top: alerts[0], count: alerts.length };
+
+  const okSub = lastOil
+    ? spText(`Prochaine vidange dans ${n(Math.max(0, lastOil.km + (typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : data.vehicle.oilInterval) - km))} km`, `Next oil change in ${n(Math.max(0, lastOil.km + data.vehicle.oilInterval - km))} km`, `الفيدانج الجاي من بعد ${n(Math.max(0, lastOil.km + (typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : data.vehicle.oilInterval) - km))} كم`)
+    : spText('Votre carnet est prêt · 2 clics pour tout noter', 'Your logbook is ready · 2 taps to log anything', 'تطبيقك جاهز · ضغطتين لتسجيل أي مصروف');
+  return { status: 'ok', top: { text: okSub }, count: 0 };
+}
+
+function renderCarHealthCard() {
+  const h = computeCarHealth();
+  const title = h.status === 'red'
+    ? '🔴 ' + spText('Attention requise', 'Action needed', 'انتبه! كاين إجراء مهم')
+    : h.status === 'amber'
+      ? '🟠 ' + spText('À prévoir bientôt', 'Coming up soon', 'تذكير قريب')
+      : '🟢 ' + spText('Tout va bien !', 'All good!', 'طوموبيلتك بخير!');
+  return `
+    <div class="health-card health-${h.status}">
+      <div style="flex:1;min-width:0">
+        <b>${title}</b>
+        <p>${esc(h.top.text)}</p>
+      </div>
+      ${h.top.btn ? `<button type="button" class="health-btn" onclick="${h.top.action}">${esc(h.top.btn)}</button>` : ''}
+    </div>
+  `;
+}
+
+function smartAutoProcessPhrase(raw) {
+  const text = String(raw || '').trim();
+  if (!text) {
+    toast(spText('Dites ou tapez par exemple : « 200 DH mazout » ou « lavage 40 ».', 'Say or type e.g. "200 DH fuel" or "wash 40".', 'قول أو كتب مثلاً: "200 درهم مازوط" ولا "غسيل 40".'));
+    return;
+  }
+  const parsed = typeof EaseLogic !== 'undefined' ? EaseLogic.parse(text) : null;
+  if (!parsed || parsed.error) {
+    toast(parsed?.error || spText('Phrase non comprise. Exemple : « 200 mazout ».', 'Could not understand. Example: "200 fuel".', 'ما فهمتش الجملة. مثال: "200 درهم مازوط".'));
+    return;
+  }
+  openForm(parsed.type);
+  if ($('date') && parsed.date) $('date').value = parsed.date;
+  if ($('cost') && parsed.cost != null) {
+    $('cost').value = parsed.cost;
+    $('cost').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if ($('km') && parsed.km != null) {
+    $('km').value = parsed.km;
+    $('km').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (parsed.type === 'fuel' && $('liters') && parsed.liters != null) {
+    $('liters').value = parsed.liters;
+    $('liters').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if ($('note') && parsed.note) $('note').value = parsed.note;
+  const form = $('form');
+  if (form) {
+    const banner = document.createElement('div');
+    banner.className = 'ocr-autofill-banner';
+    banner.innerHTML = `⚡ ${spText('Préparé automatiquement — vérifiez et cliquez Enregistrer !', 'Auto-filled — review and tap Save!', 'تعمّر تلقائياً — راجع وضغط حفظ!')}`;
+    form.prepend(banner);
+    const submitBtn = form.querySelector('button.primary[type="submit"]') || form.querySelector('button.primary');
+    if (submitBtn) submitBtn.textContent = '✓ ' + spText('Confirmer et enregistrer', 'Confirm & save', 'تأكيد وحفظ');
+  }
+}
+
+let voiceRecActive = false;
+function startSmartVoiceInput() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    toast(spText('Micro vocal indisponible ici : tapez simplement « 200 mazout » !', 'Voice mic unavailable here: just type "200 fuel"!', 'الميكرو ما خدامش هنا: كتب غير "200 مازوط" فالبلاصة!'));
+    $('smartMagicInput')?.focus();
+    return;
+  }
+  if (voiceRecActive) return;
+  try {
+    const rec = new SR();
+    rec.lang = window.appLanguage === 'ar' ? 'ar-MA' : window.appLanguage === 'en' ? 'en-US' : 'fr-FR';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    voiceRecActive = true;
+    const btn = $('smartVoiceBtn');
+    if (btn) btn.classList.add('listening');
+    toast('🎤 ' + spText('Parlez maintenant… ex: « 200 dirhams mazout »', 'Speak now… e.g. "200 fuel"', 'هضر دابا… مثلاً: "درت 200 درهم مازوط"'));
+    rec.onresult = ev => {
+      const spoken = ev.results?.[0]?.[0]?.transcript || '';
+      if ($('smartMagicInput')) $('smartMagicInput').value = spoken;
+      if (spoken) smartAutoProcessPhrase(spoken);
+    };
+    rec.onerror = () => toast(spText('Micro non détecté : utilisez la saisie rapide ci-dessous.', 'Mic error: use quick text box below.', 'تعذر التقاط الصوت: استعمل الكتابة السريعة أسفله.'));
+    rec.onend = () => {
+      voiceRecActive = false;
+      if ($('smartVoiceBtn')) $('smartVoiceBtn').classList.remove('listening');
+    };
+    rec.start();
+  } catch (err) {
+    voiceRecActive = false;
+    toast(spText('Tapez simplement votre opération (ex: « 200 mazout »).', 'Just type your expense (e.g. "200 fuel").', 'كتب غير شنو درتي (مثال: "200 مازوط").'));
+  }
+}
+
+function renderSmartMagicBar() {
+  return `
+    <div class="magic-bar-card">
+      <div class="magic-bar-row">
+        <button type="button" id="smartVoiceBtn" class="magic-mic-btn" onclick="startSmartVoiceInput()" aria-label="${spText('Dicter par la voix', 'Voice input', 'التسجيل بالصوت')}">🎤</button>
+        <input id="smartMagicInput" type="text" placeholder="${spText('Ex : 200 mazout · lavage 40 · compteur 65200', 'e.g. 200 fuel · wash 40 · odometer 65200', 'مثال: 200 مازوط · غسيل 40 · عداد 65200')}" onkeydown="if(event.key==='Enter'){event.preventDefault();smartAutoProcessPhrase(this.value)}">
+        <button type="button" class="magic-go-btn" onclick="smartAutoProcessPhrase($('smartMagicInput').value)">⚡</button>
+      </div>
+      <div class="smart-chips" style="margin-top:8px">
+        <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('mazout 200 DH')">⛽ 200 DH</button>
+        <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('lavage 40 DH')">🚿 ${spText('Lavage 40', 'Wash 40', 'غسيل 40')}</button>
+        <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('parking 10 DH')">🅿️ ${spText('Parking 10', 'Parking 10', 'باركينغ 10')}</button>
+      </div>
+    </div>
+  `;
+}

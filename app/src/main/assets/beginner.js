@@ -33,36 +33,38 @@ function renderBeginner(){
     const main=$('main'),car=$('homeVehicle')?.firstElementChild,follow=$('homeFollowup'),recent=$('homeRecent')?.firstElementChild;
     const selectedMonth=L.day().slice(0,7),spent=data.entries.filter(e=>e.date.startsWith(selectedMonth)).reduce((a,e)=>a+e.cost,0);
     main.innerHTML=`
-      <div class="row" style="margin-bottom:8px">
+      <div class="row" style="margin-bottom:10px">
         <h1 style="margin:0">${easyWords('Ma voiture, simplement','My car, made simple','سيارتي ببساطة')}</h1>
         ${typeof openGarageSwitcherModal==='function'?`<button type="button" class="garage-switch-pill" onclick="openGarageSwitcherModal()">${uiIcon('car')} ${data.garage?.profiles?.length>1?data.garage.profiles.length+' ':''}${easyWords('Voitures','Cars','السيارات')}</button>`:''}
       </div>
       ${typeof renderParkingTimerBanner==='function'?renderParkingTimerBanner():''}
+      ${typeof renderCarHealthCard==='function'?renderCarHealthCard():''}
       <div id="easyVehicle"></div>
-      ${typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
-      
+
       <div class="easy-actions">
         <button class="easy-main" onclick="openForm('fuel')">
           ${uiIcon('fuel')}
           <span>
             <b>${easyWords('J’ai mis du carburant','I bought fuel','درت المازوط')}</b>
-            <small>${easyWords('Montant, litres et compteur','Amount, litres and odometer','الثمن واللترات والعداد')}</small>
+            <small>${easyWords('Tapez juste le montant · litres calculés seuls','Just enter amount · liters auto-calculated','كتب غير الثمن · اللترات كيتحسبو بوحدهم')}</small>
           </span>
           ${uiIcon('arrow')}
         </button>
         <button class="easy-main secondary" onclick="openActionSheet()">
           ${uiIcon('plus')}
           <span>
-            <b>${easyWords('J’ai payé autre chose','I paid for something else','خلّصت شي حاجة أخرى')}</b>
-            <small>${easyWords('Vidange, lavage, parking…','Oil change, wash, parking…','الزيت، الغسيل، الركن…')}</small>
+            <b>${easyWords('J’ai payé autre chose','I paid for something else','خلّصت مصروف آخر')}</b>
+            <small>${easyWords('Vidange, lavage, parking, réparation…','Oil change, wash, parking, repair…','فيدانج، غسيل، باركينغ، إصلاح…')}</small>
           </span>
           ${uiIcon('arrow')}
         </button>
       </div>
 
+      ${typeof renderSmartMagicBar==='function'?renderSmartMagicBar():''}
+
       <div class="quick easy-secondary" style="grid-template-columns:1fr 1fr;gap:8px">
         <button class="pill-flash" onclick="flashCompteur()">
-          ${uiIcon('camera')} ${easyWords('Flash Compteur','Flash Odometer','سكانير العداد')}
+          ${uiIcon('camera')} ${easyWords('Photo Compteur','Snap Odometer','صوّر العداد')}
         </button>
         <button class="pill-police" onclick="navigate('roadCheck')">
           ${uiIcon('shield')} ${easyWords('Contrôle Routier','Police check','فحص الشرطة')}
@@ -70,14 +72,12 @@ function renderBeginner(){
         <button class="pill-accident" onclick="navigate('accidentReport')">
           ${uiIcon('incident')} ${easyWords('Constat & Accident','Accident helper','معاينة الحادثة')}
         </button>
-        <button class="secondary" style="margin-top:0" onclick="navigate('pocket')">
-          ${uiIcon('document')} ${easyWords('Mes papiers','My documents','الوثائق ديالي')}
+        <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
+          ${uiIcon('wallet')} ${easyWords('Pass Jawaz','Jawaz Pass','بطاقة جواز')}
         </button>
       </div>
 
       <div id="easyFollowup"></div>
-
-      ${typeof renderKmTrackerCard==='function'?renderKmTrackerCard(selectedMonth):''}
 
       <button class="card easy-balance" onclick="month=L.day().slice(0,7);navigate('stats')">
         <span>${easyWords('Payé ce mois-ci','Paid this month','خلّصت هاد الشهر')} · ${selectedMonth}</span>
@@ -86,20 +86,7 @@ function renderBeginner(){
       </button>
       ${typeof renderMonthlyBudgetBar==='function'?renderMonthlyBudgetBar(selectedMonth):''}
 
-      <div class="quick" style="grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;margin-bottom:12px">
-        <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
-          ${uiIcon('wallet')} ${easyWords('Pass Jawaz','Jawaz Toll Pass','بطاقة جواز')}
-        </button>
-        <button class="secondary" style="margin-top:0" onclick="navigate('visiteCheck')">
-          ${uiIcon('check')} ${easyWords('Visite technique','Inspection prep','تحضير الفحص')}
-        </button>
-        <button class="secondary" style="margin-top:0" onclick="navigate('dashLights')">
-          ${uiIcon('incident')} ${easyWords('Voyants tableau','Warning lights','أضواء الطابلو')}
-        </button>
-        <button class="secondary" style="margin-top:0" onclick="navigate('annualSummary')">
-          ${uiIcon('chart')} ${easyWords('Bilan annuel','Year wrapped','الحصيلة السنوية')}
-        </button>
-      </div>
+      ${typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
 
       <div class="section row">
         <h2>${easyWords('Derniers ajouts','Latest entries','آخر التسجيلات')}</h2>

@@ -102,3 +102,10 @@ html[data-theme=dark] .parking-timer-banner.expired b{color:#ffb0a8}
 html[data-theme=dark] .seasonal-tip{background:#122836;border-color:#2b5369}
 html[data-theme=dark] .seasonal-tip b{color:#8ad4f0}
 html[data-theme=dark] .seasonal-tip p{color:#b5d0de}
+html[data-theme=dark] .health-ok{background:#14362c;border-color:#2d6e58;color:#a8f0d4}
+html[data-theme=dark] .health-amber{background:#3b2d16;border-color:#8a6423;color:#f5d599}
+html[data-theme=dark] .health-red{background:#421a1a;border-color:#8c332d;color:#ffb3ad}
+html[data-theme=dark] .magic-bar-card,html[data-theme=dark] .smart-fuel-more,html[data-theme=dark] .ocr-advanced-tools{background:#162835;border-color:#304552}
+html[data-theme=dark] .magic-mic-btn{background:#1d3342;border-color:#375160;color:#e4edf4}
+html[data-theme=dark] .smart-photo-hero{background:#142f2a;border-color:#3b846b;color:#e4edf4}
+html[data-theme=dark] .smart-auto-summary{background:#10232b;border-color:#2e6b5b;color:#8be8c6}
