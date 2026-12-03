@@ -152,12 +152,15 @@ assert.ok(countdown.find(x => x.id === 'oil').mainRight.includes('9000'));
 assert.ok(countdown.find(x => x.id.startsWith('tires')).mainRight.includes('39000'));
 
 // 8. Tests v3.18 (Provision Mensuelle, 90d Forecast, Smart Stations & Recurring Bills)
+assert.equal(docCoverageMonths('2026-01-01', '2027-01-31', 'vignette'), 12);
 tcoData.recurringBills = [{ id: 'rec-1', title: 'Parking gardien', amount: 100, type: 'parking', enabled: true }];
+tcoData.subscriptions = [{ id: 'sub-1', kind: 'parking', title: 'Garage mensuel', amount: 50, enabled: true }];
 tcoData.entries.push({ id: 'f2', type: 'fuel', date: '2026-02-20', km: 61500, hasKm: true, cost: 240, liters: 20, full: true, note: 'Shell Casa' });
 tcoData.entries.push({ id: 'f3', type: 'fuel', date: '2026-02-25', km: 62000, hasKm: true, cost: 230, liters: 20, full: true, note: 'Afriquia Rabat' });
 assert.equal(L.valid(tcoData), true);
 const prov = computeMonthlyProvision();
-assert.ok(prov.totalMonthly > 400); // 200 ins + 58.33 vig + 30 vis + 41.67 oil + 40 tires + 100 guard
+assert.ok(prov.totalMonthly > 450); // includes subscriptions + recurringBills
+assert.ok(prov.rows.some(r => r.label === 'Garage mensuel' && r.monthly === 50));
 const stInsight = computeSmartStations();
 assert.equal(stInsight.cheapest.name, 'Afriquia');
 console.log('Morocco, Dashboard KM Tracker, v3.14–v3.18 tests passed (TCO, Provision, Stations, Recurring Bills)!');

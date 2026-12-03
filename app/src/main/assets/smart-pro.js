@@ -303,10 +303,11 @@ function setDocDurationMonths(months) {
   if (remEl) remEl.value = rem;
 }
 
-function docCoverageMonths(start, end) {
+function docCoverageMonths(start, end, type) {
   if (!start || !end || end < start) return 12;
   const days = L.days(start, end);
   const approx = Math.round(days / 30.4375);
+  if ((type === 'vignette' || type === 'inspection') && approx >= 11 && approx <= 14) return 12;
   if (approx <= 1) return 1;
   if (approx === 3) return 3;
   if (approx === 6) return 6;
@@ -320,7 +321,7 @@ function installSmartDocDuration(type, e, id) {
   const box = document.createElement('div');
   box.id = 'smartDocDurationBox';
   box.className = 'smart-fuel-panel';
-  const curMonths = e.coverageStart && e.coverageEnd ? docCoverageMonths(e.coverageStart, e.coverageEnd) : 12;
+  const curMonths = e.coverageStart && e.coverageEnd ? docCoverageMonths(e.coverageStart, e.coverageEnd, type) : 12;
   const durationChoices = type === 'insurance' ? [3, 6, 12] : type === 'inspection' ? [6, 12] : [12];
 
   box.innerHTML = `
@@ -338,7 +339,7 @@ function installSmartDocDuration(type, e, id) {
   function updateDocMonthlyPill() {
     const c = Number($('cost')?.value || 0);
     const s = $('coverageStart')?.value, en = $('coverageEnd')?.value;
-    const m = s && en && en >= s ? docCoverageMonths(s, en) : selectedMonths;
+    const m = s && en && en >= s ? docCoverageMonths(s, en, type) : selectedMonths;
     const pill = $('smartDocMonthlyPill');
     if (!pill) return;
     if (c > 0 && m > 0) {
@@ -931,13 +932,15 @@ function computeCarHealth() {
   const today = L.day();
   const km = currentKm();
 
-  // Check oil due
+  // Check oil due (including previous-owner archive fallback if no personal oil change yet)
   const lastOil = L.sorted(data).filter(e => e.type === 'oil').at(-1);
-  if (lastOil) {
-    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval, months: data.vehicle.oilMonths, warnKm: 500 };
-    const remKm = (lastOil.km + plan.km) - km;
-    const nextDt = L.addMonths(lastOil.date, plan.months);
-    const remDays = L.days(today, nextDt) - 1;
+  const archiveOil = !lastOil ? (data.historicalRecords || []).filter(h => h.type === 'oil' && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
+  const oilRef = lastOil || archiveOil;
+  if (oilRef) {
+    const plan = lastOil && typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval || 10000, months: data.vehicle.oilMonths || 12, warnKm: 500 };
+    const remKm = (oilRef.km + plan.km) - km;
+    const nextDt = oilRef.date ? L.addMonths(oilRef.date, plan.months) : null;
+    const remDays = nextDt ? (L.days(today, nextDt) - 1) : 999;
     if (remKm <= 0 || remDays <= 0) {
       alerts.push({ level: 'red', text: spText('Vidange à faire maintenant !', 'Oil change due now!', 'وقت الفيدانج وصل دابا!'), btn: spText('Enregistrer', 'Log oil', 'سجّل الفيدانج'), action: "openForm('oil')" });
     } else if (remKm <= (plan.warnKm || 500) || remDays <= 20) {
@@ -965,8 +968,8 @@ function computeCarHealth() {
   if (alerts.some(a => a.level === 'red')) return { status: 'red', top: alerts.find(a => a.level === 'red'), count: alerts.length };
   if (alerts.length) return { status: 'amber', top: alerts[0], count: alerts.length };
 
-  const okSub = lastOil
-    ? spText(`Prochaine vidange dans ${n(Math.max(0, lastOil.km + (typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : data.vehicle.oilInterval) - km))} km`, `Next oil change in ${n(Math.max(0, lastOil.km + data.vehicle.oilInterval - km))} km`, `الفيدانج الجاي من بعد ${n(Math.max(0, lastOil.km + (typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : data.vehicle.oilInterval) - km))} كم`)
+  const okSub = oilRef
+    ? spText(`Prochaine vidange dans ${n(Math.max(0, oilRef.km + (lastOil && typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : (data.vehicle.oilInterval || 10000)) - km))} km`, `Next oil change in ${n(Math.max(0, oilRef.km + (data.vehicle.oilInterval || 10000) - km))} km`, `الفيدانج الجاي من بعد ${n(Math.max(0, oilRef.km + (lastOil && typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil).km : (data.vehicle.oilInterval || 10000)) - km))} كم`)
     : spText('Votre carnet est prêt · 2 clics pour tout noter', 'Your logbook is ready · 2 taps to log anything', 'تطبيقك جاهز · ضغطتين لتسجيل أي مصروف');
   return { status: 'ok', top: { text: okSub }, count: 0 };
 }
@@ -1087,24 +1090,27 @@ function buildMaintenanceCountdownItems() {
   const hasKmNow = km > 0;
   const items = [];
 
-  // 1. Vidange (Oil change)
+  // 1. Vidange (Oil change — with archive fallback if no personal oil change logged yet)
   const lastOil = L.sorted(data).filter(e => e.type === 'oil').at(-1);
-  if (lastOil) {
-    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval, months: data.vehicle.oilMonths, warnKm: 500 };
-    const nextKm = lastOil.km + plan.km;
+  const archiveOil = !lastOil ? (data.historicalRecords || []).filter(h => h.type === 'oil' && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
+  const oilRef = lastOil || archiveOil;
+  if (oilRef) {
+    const plan = lastOil && typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval || 10000, months: data.vehicle.oilMonths || 12, warnKm: 500 };
+    const nextKm = oilRef.km + plan.km;
     const remKm = hasKmNow ? (nextKm - km) : null;
-    const nextDate = L.addMonths(lastOil.date, plan.months);
-    const remDays = L.days(today, nextDate) - 1;
-    const pctKm = hasKmNow && plan.km > 0 ? Math.max(0, Math.min(100, Math.round(((km - lastOil.km) / plan.km) * 100))) : 0;
+    const nextDate = oilRef.date ? L.addMonths(oilRef.date, plan.months) : null;
+    const remDays = nextDate ? (L.days(today, nextDate) - 1) : 999;
+    const pctKm = hasKmNow && plan.km > 0 ? Math.max(0, Math.min(100, Math.round(((km - oilRef.km) / plan.km) * 100))) : 0;
     const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= (plan.warnKm || 500)) || remDays <= 30 ? 'warn' : 'ok';
+    const archTag = !lastOil ? spText(' · archive', ' · archive', ' · أرشيف') : '';
     items.push({
       id: 'oil', icon: 'oil',
       title: spText('Vidange moteur', 'Oil change', 'الفيدانج (زيت المحرك)'),
       status, pct: pctKm,
       mainRight: remKm !== null
         ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`Dépassée de ${n(Math.abs(remKm))} km`, `Overdue by ${n(Math.abs(remKm))} km`, `فاتت بـ ${n(Math.abs(remKm))} كم`))
-        : spText(`Échéance ${date(nextDate)}`, `Due ${date(nextDate)}`, `الموعد ${date(nextDate)}`),
-      sub: spText(`Dernière : ${n(lastOil.km)} km (${date(lastOil.date)}) · Prochaine : ${n(nextKm)} km ou ${date(nextDate)}`, `Last: ${n(lastOil.km)} km (${date(lastOil.date)}) · Next: ${n(nextKm)} km or ${date(nextDate)}`, `آخر فيدانج: ${n(lastOil.km)} كم (${date(lastOil.date)}) · الجاي: ${n(nextKm)} كم أو ${date(nextDate)}`),
+        : (nextDate ? spText(`Échéance ${date(nextDate)}`, `Due ${date(nextDate)}`, `الموعد ${date(nextDate)}`) : '—'),
+      sub: spText(`Dernière : ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Prochaine : ${n(nextKm)} km${nextDate ? ' ou ' + date(nextDate) : ''}`, `Last: ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Next: ${n(nextKm)} km${nextDate ? ' or ' + date(nextDate) : ''}`, `آخر فيدانج: ${n(oilRef.km)} كم${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · الجاي: ${n(nextKm)} كم${nextDate ? ' أو ' + date(nextDate) : ''}`),
       action: "openForm('oil')", btn: spText('Enregistrer', 'Log', 'تسجيل')
     });
   } else {
@@ -1117,28 +1123,32 @@ function buildMaintenanceCountdownItems() {
     });
   }
 
-  // 2. Pneus (Tires — Avant & Arrière)
+  // 2. Pneus (Tires — Avant & Arrière, with archive fallback if no personal tire change logged yet)
   const frontTire = L.tireLast(data, 'front'), rearTire = L.tireLast(data, 'rear');
+  const archiveTire = (!frontTire && !rearTire) ? (data.historicalRecords || []).filter(h => h.type === 'tires' && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
   const tireList = frontTire && rearTire && frontTire.id === rearTire.id
-    ? [[spText('Pneus (4 roues)', 'Tires (All 4)', 'العجلات (الرويض 4)'), frontTire]]
-    : [[spText('Pneus Avant', 'Front Tires', 'العجلات الأمامية'), frontTire], [spText('Pneus Arrière', 'Rear Tires', 'العجلات الخلفية'), rearTire]];
+    ? [[spText('Pneus (4 roues)', 'Tires (All 4)', 'العجلات (الرويض 4)'), frontTire, false]]
+    : (!frontTire && !rearTire && archiveTire)
+      ? [[spText('Pneus (durée de vie)', 'Tires (lifespan)', 'العجلات (الرويض)'), archiveTire, true]]
+      : [[spText('Pneus Avant', 'Front Tires', 'العجلات الأمامية'), frontTire, false], [spText('Pneus Arrière', 'Rear Tires', 'العجلات الخلفية'), rearTire, false]];
 
-  for (const [label, lastT] of tireList) {
+  for (const [label, lastT, isArchive] of tireList) {
     if (lastT) {
       const intervalKm = data.vehicle.tireInterval || 40000;
       const intervalM = data.vehicle.tireMonths || 60;
-      const nextKm = lastT.hasKm !== false ? lastT.km + intervalKm : null;
+      const nextKm = lastT.hasKm !== false && lastT.km > 0 ? lastT.km + intervalKm : null;
       const remKm = hasKmNow && nextKm !== null ? (nextKm - km) : null;
-      const nextDate = L.addMonths(lastT.date, intervalM);
-      const remDays = L.days(today, nextDate) - 1;
+      const nextDate = lastT.date ? L.addMonths(lastT.date, intervalM) : null;
+      const remDays = nextDate ? (L.days(today, nextDate) - 1) : 999;
       const pctKm = hasKmNow && nextKm !== null && intervalKm > 0 ? Math.max(0, Math.min(100, Math.round(((km - lastT.km) / intervalKm) * 100))) : 0;
       const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= 3000) || remDays <= 60 ? 'warn' : 'ok';
+      const archTag = isArchive ? spText(' · archive', ' · archive', ' · أرشيف') : '';
       items.push({
         id: 'tires-' + label, icon: 'tires', title: label, status, pct: pctKm,
         mainRight: remKm !== null
           ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`À changer (${n(Math.abs(remKm))} km)`, `Replace now`, `خاصهم يتبدّلو!`))
-          : spText(`Jusqu’au ${date(nextDate)}`, `Until ${date(nextDate)}`, `حتى ${date(nextDate)}`),
-        sub: spText(`Changés à ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'} (${date(lastT.date)}) · Prévu à ${nextKm ? n(nextKm) + ' km' : date(nextDate)}`, `Changed at ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'} (${date(lastT.date)})`, `تبدّلو فـ ${lastT.hasKm !== false ? n(lastT.km) + ' كم' : '—'} (${date(lastT.date)}) · التبديل الجاي فـ ${nextKm ? n(nextKm) + ' كم' : date(nextDate)}`),
+          : (nextDate ? spText(`Jusqu’au ${date(nextDate)}`, `Until ${date(nextDate)}`, `حتى ${date(nextDate)}`) : '—'),
+        sub: spText(`Changés à ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · Prévu à ${nextKm ? n(nextKm) + ' km' : (nextDate ? date(nextDate) : '—')}`, `Changed at ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag}`, `تبدّلو فـ ${lastT.hasKm !== false ? n(lastT.km) + ' كم' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · التبديل الجاي فـ ${nextKm ? n(nextKm) + ' كم' : (nextDate ? date(nextDate) : '—')}`),
         action: "openForm('tires')", btn: spText('Changer', 'Log', 'تسجيل')
       });
     } else if (tireList.length === 1 || label.includes('Avant') || label.includes('Front') || label.includes('الأمامية')) {
@@ -1162,7 +1172,7 @@ function buildMaintenanceCountdownItems() {
   for (const [type, title] of docDefs) {
     const lastD = (data.entries || []).filter(e => e.type === type).sort((a, b) => (a.coverageEnd || a.date).localeCompare(b.coverageEnd || b.date)).at(-1);
     if (lastD && lastD.coverageStart && lastD.coverageEnd) {
-      const m = docCoverageMonths(lastD.coverageStart, lastD.coverageEnd);
+      const m = docCoverageMonths(lastD.coverageStart, lastD.coverageEnd, type);
       const totalD = Math.max(1, L.days(lastD.coverageStart, lastD.coverageEnd));
       const elapsed = Math.max(0, L.days(lastD.coverageStart, today));
       const remDays = L.days(today, lastD.coverageEnd) - 1;
@@ -1291,7 +1301,7 @@ function computeMonthlyProvision() {
   for (const [type, label, defMonths] of docSpecs) {
     const last = entries.filter(e => e.type === type && e.cost > 0).at(-1);
     if (last) {
-      const m = last.coverageStart && last.coverageEnd ? docCoverageMonths(last.coverageStart, last.coverageEnd) : defMonths;
+      const m = last.coverageStart && last.coverageEnd ? docCoverageMonths(last.coverageStart, last.coverageEnd, type) : defMonths;
       rows.push({ type, label, monthly: last.cost / m, detail: `${money(last.cost)} ÷ ${m} ${spText('mois', 'mo', 'شهر')}` });
     }
   }
@@ -1311,9 +1321,17 @@ function computeMonthlyProvision() {
     rows.push({ type: 'tires', label: spText('Pneus', 'Tires', 'العجلات'), monthly: lastTire.cost / m, detail: `${money(lastTire.cost)} ÷ ${m} ${spText('mois', 'mo', 'شهر')}` });
   }
 
-  // Recurring monthly fixed charges (Gardien, Crédit, GPS…)
+  // Recurring monthly fixed charges (Gardien, Crédit, GPS…) + active Subscriptions (Parking mensuel…)
+  const seenTitles = new Set();
   for (const b of (data.recurringBills || []).filter(x => x.enabled !== false && x.amount > 0)) {
+    seenTitles.add(String(b.title || '').trim().toLowerCase());
     rows.push({ type: b.type || 'subscription', label: b.title, monthly: b.amount, detail: spText('Charge fixe mensuelle', 'Monthly fixed bill', 'مصروف شهري ثابت') });
+  }
+  for (const s of (data.subscriptions || []).filter(x => x.enabled !== false && x.amount > 0)) {
+    const key = String(s.title || '').trim().toLowerCase();
+    if (seenTitles.has(key)) continue;
+    seenTitles.add(key);
+    rows.push({ type: s.kind || 'subscription', label: s.title || spText('Abonnement mensuel', 'Monthly subscription', 'اشتراك شهري'), monthly: s.amount, detail: spText('Abonnement mensuel actif', 'Active monthly subscription', 'اشتراك شهري مفعّل') });
   }
 
   const totalMonthly = rows.reduce((s, r) => s + r.monthly, 0);
@@ -1370,21 +1388,25 @@ function computeUpcoming90Days() {
   }
 
   const lastOil = entries.filter(e => e.type === 'oil').at(-1);
-  if (lastOil) {
-    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval || 10000, months: data.vehicle.oilMonths || 12 };
-    const nextDate = L.addMonths(lastOil.date, plan.months);
-    const days = L.days(today, nextDate) - 1;
-    const remKm = km > 0 ? (lastOil.km + plan.km - km) : null;
+  const archiveOil = !lastOil ? (data.historicalRecords || []).filter(h => h.type === 'oil' && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
+  const oilRef = lastOil || archiveOil;
+  if (oilRef) {
+    const plan = lastOil && typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval || 10000, months: data.vehicle.oilMonths || 12 };
+    const nextDate = oilRef.date ? L.addMonths(oilRef.date, plan.months) : null;
+    const days = nextDate ? (L.days(today, nextDate) - 1) : 999;
+    const remKm = km > 0 ? (oilRef.km + plan.km - km) : null;
     if (days <= 90 || (remKm !== null && remKm <= 2500)) {
-      list.push({ title: spText('Vidange moteur', 'Oil change', 'الفيدانج'), dueDate: nextDate, days, remKm, estCost: lastOil.cost || 0, type: 'oil', urgent: days <= 15 || (remKm !== null && remKm <= 500) });
+      list.push({ title: spText('Vidange moteur', 'Oil change', 'الفيدانج'), dueDate: nextDate, days: nextDate ? days : null, remKm, estCost: lastOil ? (lastOil.cost || 0) : 0, type: 'oil', urgent: days <= 15 || (remKm !== null && remKm <= 500) });
     }
   }
 
   const lastTire = L.tireLast(data, 'front') || L.tireLast(data, 'rear');
-  if (lastTire && km > 0 && lastTire.hasKm !== false) {
-    const remKm = (lastTire.km + (data.vehicle.tireInterval || 40000)) - km;
+  const archiveTire = !lastTire ? (data.historicalRecords || []).filter(h => h.type === 'tires' && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
+  const tireRef = lastTire || archiveTire;
+  if (tireRef && km > 0 && tireRef.hasKm !== false) {
+    const remKm = (tireRef.km + (data.vehicle.tireInterval || 40000)) - km;
     if (remKm <= 3000) {
-      list.push({ title: spText('Changement pneus', 'Tire replacement', 'تبديل العجلات'), dueDate: null, days: null, remKm, estCost: lastTire.cost || 0, type: 'tires', urgent: remKm <= 500 });
+      list.push({ title: spText('Changement pneus', 'Tire replacement', 'تبديل العجلات'), dueDate: null, days: null, remKm, estCost: lastTire ? (lastTire.cost || 0) : 0, type: 'tires', urgent: remKm <= 500 });
     }
   }
 
