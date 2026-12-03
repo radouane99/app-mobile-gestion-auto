@@ -9,6 +9,7 @@ import android.hardware.biometrics.*;
 final class AppLock {
  static final int REQUEST=91;
  final Activity activity;final android.view.View content;final FrameLayout root;final Runnable onUnlocked;final LinearLayout cover;
+ Runnable pendingVerifyOk=null,pendingVerifyFail=null;
  volatile boolean unlocked=false;boolean authenticating=false,credential=false,suppressOnce=false;int token=0;String action="unlock";CancellationSignal cancellation;
  static boolean enabled(Context c){return c.getSharedPreferences("security",0).getBoolean("enabled",false);}
  AppLock(Activity a,FrameLayout r,View v,Runnable callback,Bundle state){activity=a;root=r;content=v;onUnlocked=callback;
@@ -29,6 +30,7 @@ final class AppLock {
  void saveState(Bundle out){out.putBoolean("lockCredentialPending",authenticating&&credential);out.putString("lockAction",action);}
  void configure(boolean enable){if(!canAccess())return;authenticate(enable?"enable":"disable");}
  void lockNow(){if(!enabled(activity))return;unlocked=false;showLocked();authenticate("unlock");}
+ void verifyCallback(Runnable onOk,Runnable onFail){pendingVerifyOk=onOk;pendingVerifyFail=onFail;authenticate("verify");}
  void authenticate(String requested){
   if(authenticating)return;KeyguardManager kg=activity.getSystemService(KeyguardManager.class);
   if(!kg.isDeviceSecure()){Toast.makeText(activity,"Configurez d’abord un code/PIN de verrouillage Android, puis réessayez.",Toast.LENGTH_LONG).show();activity.startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));return;}
@@ -41,11 +43,11 @@ final class AppLock {
    else builder.setNegativeButton("Code du téléphone",activity.getMainExecutor(),(d,w)->{if(token==attempt)credential();});
    cancellation=new CancellationSignal();builder.build().authenticate(cancellation,activity.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){if(token==attempt)success();}
-    @Override public void onAuthenticationError(int code,CharSequence text){if(token!=attempt||credential)return;if(code==BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE||code==BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS||code==BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT||code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT||code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT){credential();return;}authenticating=false;suppressOnce=true;if(enabled(activity))showLocked();else showContent();}
+    @Override public void onAuthenticationError(int code,CharSequence text){if(token!=attempt||credential)return;if(code==BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE||code==BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS||code==BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT||code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT||code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT){credential();return;}authenticating=false;suppressOnce=true;if("verify".equals(action)){Runnable f=pendingVerifyFail;pendingVerifyOk=null;pendingVerifyFail=null;action="unlock";unlocked=true;showContent();if(f!=null)f.run();return;}if(enabled(activity))showLocked();else showContent();}
    });
   }catch(Exception e){credential();}
  }
  void credential(){try{credential=true;Intent intent=activity.getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent("AutoCarnet","Confirmez le code/PIN de ce téléphone");if(intent==null){authenticating=false;credential=false;return;}activity.startActivityForResult(intent,REQUEST);}catch(Exception e){authenticating=false;credential=false;Toast.makeText(activity,"Authentification Android indisponible",Toast.LENGTH_LONG).show();}}
- boolean result(int request,int result){if(request!=REQUEST)return false;if(!authenticating||!credential)return true;authenticating=false;credential=false;if(result==Activity.RESULT_OK)success();else{suppressOnce=true;if(enabled(activity)){unlocked=false;showLocked();}else showContent();}return true;}
- void success(){authenticating=false;credential=false;if(action.equals("enable"))activity.getSharedPreferences("security",0).edit().putBoolean("enabled",true).commit();if(action.equals("disable"))activity.getSharedPreferences("security",0).edit().putBoolean("enabled",false).commit();action="unlock";unlocked=true;secureFlag();showContent();onUnlocked.run();}
+ boolean result(int request,int result){if(request!=REQUEST)return false;if(!authenticating||!credential)return true;authenticating=false;credential=false;if(result==Activity.RESULT_OK)success();else{suppressOnce=true;if("verify".equals(action)){Runnable f=pendingVerifyFail;pendingVerifyOk=null;pendingVerifyFail=null;action="unlock";unlocked=true;showContent();if(f!=null)f.run();return true;}if(enabled(activity)){unlocked=false;showLocked();}else showContent();}return true;}
+ void success(){authenticating=false;credential=false;boolean wasVerify="verify".equals(action);Runnable ok=pendingVerifyOk;pendingVerifyOk=null;pendingVerifyFail=null;if(action.equals("enable"))activity.getSharedPreferences("security",0).edit().putBoolean("enabled",true).commit();if(action.equals("disable"))activity.getSharedPreferences("security",0).edit().putBoolean("enabled",false).commit();action="unlock";unlocked=true;secureFlag();showContent();if(wasVerify){if(ok!=null)ok.run();}else onUnlocked.run();}
 }

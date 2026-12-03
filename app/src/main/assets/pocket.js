@@ -285,9 +285,28 @@ window.receivePhoto=function(id,kind,session){
   return true;
 };
 
-// Mode Contrôle Routier / Barrage Police & Gendarmerie (avec verrouillage temporaire d'écran)
+// Mode Contrôle Routier / Barrage Police & Gendarmerie (avec verrouillage temporaire + biométrie Android)
+window.onRoadUnlockVerified = function(ok) {
+  if (ok === 'confirm') {
+    if (!confirm(pt('Quitter le mode verrouillé et revenir à votre carnet ?', 'Exit locked screen and return to your logbook?', 'الخروج من الوضع المقفل والرجوع إلى التطبيق؟'))) return;
+    ok = true;
+  }
+  if (!ok) {
+    toast(pt('Authentification annulée : mode contrôle toujours verrouillé.', 'Authentication cancelled: check mode remains locked.', 'تم إلغاء التحقق: الشاشة مازالت مقفلة.'));
+    return;
+  }
+  window.roadCheckLocked = false;
+  document.body.classList.remove('road-locked');
+  renderRoadCheck();
+  toast(pt('Mode contrôle déverrouillé.', 'Road check unlocked.', 'تم فك القفل.'));
+};
+
 function toggleRoadCheckLock(lock) {
   if (!lock && window.roadCheckLocked) {
+    if (window.Android?.verifyRoadUnlock) {
+      Android.verifyRoadUnlock();
+      return;
+    }
     if (!confirm(pt('Quitter le mode verrouillé et revenir à votre carnet ?', 'Exit locked screen and return to your logbook?', 'الخروج من الوضع المقفل والرجوع إلى التطبيق؟'))) return;
   }
   window.roadCheckLocked = !!lock;

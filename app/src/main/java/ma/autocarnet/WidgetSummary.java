@@ -6,7 +6,7 @@ import org.json.*;
 /** Computes labels from saved readings only. No extrapolated odometer or automatic payment. */
 final class WidgetSummary {
  static final class Value {double paid;String dueType="",dueDate="";Long oilKm=null;}
- static String action(String value){return Arrays.asList("reading","fuel","quick","home").contains(value)?value:"";}
+ static String action(String value){return Arrays.asList("reading","fuel","quick","home","flash","roadCheck","parking").contains(value)?value:"";}
  static Value calculate(JSONObject d,LocalDate today)throws Exception{
   Value out=new Value();String period=today.toString().substring(0,7);JSONObject v=d.getJSONObject("vehicle");JSONArray entries=d.getJSONArray("entries");Map<String,JSONObject> last=new HashMap<>();long km=v.optLong("baselineKm",0);
   for(int i=0;i<entries.length();i++){JSONObject e=entries.getJSONObject(i);String date=e.getString("date"),type=e.getString("type");if(date.compareTo(today.toString())>0)continue;if(date.startsWith(period))out.paid+=e.optDouble("cost",0);if(e.optBoolean("hasKm",true))km=Math.max(km,e.optLong("km",0));JSONObject old=last.get(type);if(old==null||date.compareTo(old.getString("date"))>0||date.equals(old.getString("date"))&&e.optLong("km")>old.optLong("km"))last.put(type,e);}

@@ -1,9 +1,12 @@
 'use strict';
 window.openWidgetAction=function(action){
- if(!['reading','fuel','quick','home'].includes(action))return true;
+ if(!['reading','fuel','quick','home','flash','roadCheck','parking'].includes(action))return true;
  if(needsSetup()){navigate('vehicleSetup');toast(easyWords('Complétez votre voiture avant de commencer.','Set up your car first.','كمّل معلومات الطوموبيل أولاً.'));return true;}
  if(document.querySelector('dialog[open]')){toast(easyWords('Terminez ou fermez la saisie en cours, puis retouchez le widget.','Finish or close the current form, then tap the widget again.','كمّل أو سدّ التسجيل اللي محلول، وعاود ضغط فالـWidget.'));return true;}
  if(action==='home'){navigate('home');return true;}
+ if(action==='roadCheck'){navigate('roadCheck');return true;}
+ if(action==='parking'){navigate('parking');return true;}
+ if(action==='flash'){if(typeof flashCompteur==='function')flashCompteur();else openForm('reading');return true;}
  if(action==='quick'){openQuickEntry();return true;}
  openForm(action==='reading'?'reading':'fuel');
  if(action==='reading'){$('photoFirst').value='on';$('photoKind').value='compteur';const drawer=$('photos').closest('details');if(drawer)drawer.open=true;addPhoto(true);}

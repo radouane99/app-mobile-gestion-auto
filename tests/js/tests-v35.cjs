@@ -90,4 +90,32 @@ global.data.visiteCheck = { date: '2026-11-01', items: { lights: true, tires: tr
 assert.equal(L.valid(global.data), true);
 assert.equal(getVehicleSpecs().tireFront, '2.2 bar');
 assert.equal(getJawazData().balance, 185.5);
-console.log('Morocco, Dashboard KM Tracker & v3.14 tests passed (Vault, Specs, Jawaz, VisiteCheck, Assistant).');
+
+// 6. Tests v3.15 (Smart Fuel auto-liters, OCR standalone odometer, Multi-Vehicle, Budget Cap, Lights & Assistant)
+assert.equal(p('064892', 'compteur').km.value, 64892);
+assert.equal(p('64892', 'compteur').km.value, 64892);
+assert.equal(p('TRIP 125 KM', 'compteur').km, undefined);
+global.openForm = () => {};
+global.switchType = () => {};
+global.save = () => true;
+global.render = () => {};
+global.toast = () => {};
+global.$ = () => null;
+vm.runInThisContext(fs.readFileSync(require('node:path').join(__dirname, '../../app/src/main/assets/') + 'smart-pro.js', 'utf8'));
+assert.equal(computeSmartLiters(200, 12.5), 16);
+assert.equal(computeSmartLiters(150, 12.15), 12.35);
+assert.equal(DASHBOARD_LIGHTS.length >= 16, true);
+global.data.monthlyBudget = { fuel: 1200, total: 2000 };
+global.data.fuelPrices = { _last: 12.15, Shell: 12.25 };
+const g = ensureGarageInitialized();
+assert.equal(g.profiles.length, 1);
+g.profiles.push({ id: 'veh-2', snapshot: { ...L.blank(), vehicle: { ...L.blank().vehicle, name: 'Renault Clio 5', fuel: 'Essence' } } });
+switchVehicleProfile('veh-2');
+assert.equal(global.data.vehicle.name, 'Renault Clio 5');
+switchVehicleProfile('veh-main');
+assert.equal(global.data.vehicle.name, 'Dacia Logan Prestige');
+assert.equal(L.valid(global.data), true);
+assert.equal(AL.answer(global.data, 'voyant check engine allume', '2026-11').action, 'dashLights');
+assert.equal(AL.answer(global.data, 'bilan annuel 2026', '2026-11').action, 'annualSummary');
+assert.equal(AL.answer(global.data, 'horodateur sabot', '2026-11').action, 'parking');
+console.log('Morocco, Dashboard KM Tracker, v3.14 & v3.15 Smart Pro tests passed!');

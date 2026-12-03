@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="sc_fuel"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/sc_fuel_short"
+    android:shortcutLongLabel="@string/sc_fuel_long">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="ma.autocarnet"
+      android:targetClass="ma.autocarnet.MainActivity">
+      <extra android:name="widget_action" android:value="fuel"/>
+    </intent>
+  </shortcut>
+  <shortcut
+    android:shortcutId="sc_flash"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/sc_flash_short"
+    android:shortcutLongLabel="@string/sc_flash_long">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="ma.autocarnet"
+      android:targetClass="ma.autocarnet.MainActivity">
+      <extra android:name="widget_action" android:value="flash"/>
+    </intent>
+  </shortcut>
+  <shortcut
+    android:shortcutId="sc_roadcheck"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/sc_roadcheck_short"
+    android:shortcutLongLabel="@string/sc_roadcheck_long">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="ma.autocarnet"
+      android:targetClass="ma.autocarnet.MainActivity">
+      <extra android:name="widget_action" android:value="roadCheck"/>
+    </intent>
+  </shortcut>
+  <shortcut
+    android:shortcutId="sc_parking"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/sc_parking_short"
+    android:shortcutLongLabel="@string/sc_parking_long">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="ma.autocarnet"
+      android:targetClass="ma.autocarnet.MainActivity">
+      <extra android:name="widget_action" android:value="parking"/>
+    </intent>
+  </shortcut>
+</shortcuts>

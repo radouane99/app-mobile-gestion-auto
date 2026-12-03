@@ -1,1 +1,11 @@
-<resources><string name="app_name">AutoCarnet</string></resources>
+<resources>
+  <string name="app_name">AutoCarnet</string>
+  <string name="sc_fuel_short">Carburant</string>
+  <string name="sc_fuel_long">Ajouter du carburant</string>
+  <string name="sc_flash_short">Flash Km</string>
+  <string name="sc_flash_long">Scanner le compteur</string>
+  <string name="sc_roadcheck_short">Contrôle</string>
+  <string name="sc_roadcheck_long">Mode Contrôle Routier</string>
+  <string name="sc_parking_short">Parking</string>
+  <string name="sc_parking_long">Parking &amp; Minuteur</string>
+</resources>

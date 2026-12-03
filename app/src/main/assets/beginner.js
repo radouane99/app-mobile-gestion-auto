@@ -23,6 +23,8 @@ function renderBeginner(){
   if(page==='trafficFines'){if(typeof renderTrafficFines==='function')renderTrafficFines();return;}
   if(page==='jawaz'){if(typeof renderJawaz==='function')renderJawaz();return;}
   if(page==='visiteCheck'){if(typeof renderVisiteChecklist==='function')renderVisiteChecklist();return;}
+  if(page==='dashLights'){if(typeof renderDashboardLights==='function')renderDashboardLights();return;}
+  if(page==='annualSummary'){if(typeof renderAnnualSummary==='function')renderAnnualSummary();return;}
 
   $('nav').innerHTML=[['home','home',easyWords('Accueil','Home','الرئيسية')],['history','history',easyWords('Mes dépenses','My expenses','مصاريفي')],['stats','stats',easyWords('Mon bilan','My report','الحصيلة')],['features','garage',easyWords('Plus','More','المزيد')]].map(([p,i,label])=>`<button class="${page===p||(p==='features'&&page==='garage')?'active':''}" onclick="navigate('${p}')">${uiIcon(i)}<span>${label}</span></button>`).join('');
 
@@ -31,8 +33,13 @@ function renderBeginner(){
     const main=$('main'),car=$('homeVehicle')?.firstElementChild,follow=$('homeFollowup'),recent=$('homeRecent')?.firstElementChild;
     const selectedMonth=L.day().slice(0,7),spent=data.entries.filter(e=>e.date.startsWith(selectedMonth)).reduce((a,e)=>a+e.cost,0);
     main.innerHTML=`
-      <h1>${easyWords('Ma voiture, simplement','My car, made simple','سيارتي ببساطة')}</h1>
+      <div class="row" style="margin-bottom:8px">
+        <h1 style="margin:0">${easyWords('Ma voiture, simplement','My car, made simple','سيارتي ببساطة')}</h1>
+        ${typeof openGarageSwitcherModal==='function'?`<button type="button" class="garage-switch-pill" onclick="openGarageSwitcherModal()">${uiIcon('car')} ${data.garage?.profiles?.length>1?data.garage.profiles.length+' ':''}${easyWords('Voitures','Cars','السيارات')}</button>`:''}
+      </div>
+      ${typeof renderParkingTimerBanner==='function'?renderParkingTimerBanner():''}
       <div id="easyVehicle"></div>
+      ${typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
       
       <div class="easy-actions">
         <button class="easy-main" onclick="openForm('fuel')">
@@ -77,6 +84,7 @@ function renderBeginner(){
         <strong>${money(spent)}</strong>
         <small>${easyWords('Voir le bilan & graphiques','View report & charts','نشوف الحصيلة والمبيانات')} →</small>
       </button>
+      ${typeof renderMonthlyBudgetBar==='function'?renderMonthlyBudgetBar(selectedMonth):''}
 
       <div class="quick" style="grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;margin-bottom:12px">
         <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
@@ -84,6 +92,12 @@ function renderBeginner(){
         </button>
         <button class="secondary" style="margin-top:0" onclick="navigate('visiteCheck')">
           ${uiIcon('check')} ${easyWords('Visite technique','Inspection prep','تحضير الفحص')}
+        </button>
+        <button class="secondary" style="margin-top:0" onclick="navigate('dashLights')">
+          ${uiIcon('incident')} ${easyWords('Voyants tableau','Warning lights','أضواء الطابلو')}
+        </button>
+        <button class="secondary" style="margin-top:0" onclick="navigate('annualSummary')">
+          ${uiIcon('chart')} ${easyWords('Bilan annuel','Year wrapped','الحصيلة السنوية')}
         </button>
       </div>
 

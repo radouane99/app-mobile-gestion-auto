@@ -33,15 +33,21 @@ final class Store {
     StringBuilder b=new StringBuilder();for(byte x:MessageDigest.getInstance("SHA-256").digest(bytes))b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();
   }
   static Set<String> photoIds(JSONObject d) throws Exception {
-    Set<String> ids=new HashSet<>();JSONArray entries=d.getJSONArray("entries");
-    for(int i=0;i<entries.length();i++){JSONArray a=entries.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
+    Set<String> ids=new HashSet<>();
+    collectPhotoIds(d,ids);
+    JSONObject garage=d.optJSONObject("garage");
+    if(garage!=null){JSONArray profiles=garage.optJSONArray("profiles");if(profiles!=null)for(int i=0;i<profiles.length();i++){JSONObject snap=profiles.getJSONObject(i).optJSONObject("snapshot");if(snap!=null)collectPhotoIds(snap,ids);}}
+    return ids;
+  }
+  private static void collectPhotoIds(JSONObject d, Set<String> ids) throws Exception {
+    JSONArray entries=d.optJSONArray("entries");
+    if(entries!=null)for(int i=0;i<entries.length();i++){JSONArray a=entries.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     JSONArray trash=d.optJSONArray("trash");if(trash!=null)for(int i=0;i<trash.length();i++){JSONObject e=trash.getJSONObject(i).getJSONObject("entry");JSONArray a=e.optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     JSONObject parking=d.optJSONObject("parking");if(parking!=null){JSONArray a=parking.optJSONArray("photos");if(a!=null)for(int i=0;i<a.length();i++)ids.add(a.getJSONObject(i).getString("id"));}
     JSONArray parts=d.optJSONArray("parts");if(parts!=null)for(int i=0;i<parts.length();i++){JSONArray a=parts.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     JSONArray pocket=d.optJSONArray("pocket");if(pocket!=null)for(int i=0;i<pocket.length();i++){JSONArray a=pocket.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     for(String key:new String[]{"roadCases","conditionSessions"}){JSONArray records=d.optJSONArray(key);if(records!=null)for(int i=0;i<records.length();i++){JSONArray a=records.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int k=0;k<a.length();k++)ids.add(a.getJSONObject(k).getString("id"));}}
     JSONObject accidentDraft=d.optJSONObject("accidentDraft");if(accidentDraft!=null){JSONArray a=accidentDraft.optJSONArray("photos");if(a!=null)for(int i=0;i<a.length();i++)ids.add(a.getJSONObject(i).getString("id"));}
-    return ids;
   }
   static byte[] read(InputStream in, int max) throws IOException { ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>max)throw new IOException("Fichier trop volumineux");out.write(b,0,n);}return out.toByteArray(); }
   static void exportZip(Context c, String json, OutputStream stream) throws Exception {

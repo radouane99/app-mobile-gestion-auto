@@ -264,7 +264,35 @@ public class ReminderReceiver extends BroadcastReceiver {
 
   }
 
-  @Override public void onReceive(Context c,Intent intent){check(c);schedule(c);AutoBackupJob.schedule(c,false);}
+  static final String PARKING_ACTION="ma.autocarnet.PARKING_TIMER";
+  static void scheduleParkingTimer(Context c,long expiresAtMillis,String label){
+    cancelParkingTimer(c);
+    AlarmManager am=c.getSystemService(AlarmManager.class);if(am==null)return;
+    long now=System.currentTimeMillis();if(expiresAtMillis<=now)return;
+    String safeLabel=label==null?"":label.length()>80?label.substring(0,80):label;
+    long warnAt=expiresAtMillis-600000L;
+    if(warnAt>now+30000L){
+      Intent warn=new Intent(c,ReminderReceiver.class).setAction(PARKING_ACTION).putExtra("stage","warn").putExtra("label",safeLabel);
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,warnAt,PendingIntent.getBroadcast(c,41,warn,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
+    }
+    Intent end=new Intent(c,ReminderReceiver.class).setAction(PARKING_ACTION).putExtra("stage","end").putExtra("label",safeLabel);
+    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,expiresAtMillis,PendingIntent.getBroadcast(c,42,end,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
+  }
+  static void cancelParkingTimer(Context c){
+    AlarmManager am=c.getSystemService(AlarmManager.class);if(am==null)return;
+    am.cancel(PendingIntent.getBroadcast(c,41,new Intent(c,ReminderReceiver.class).setAction(PARKING_ACTION),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
+    am.cancel(PendingIntent.getBroadcast(c,42,new Intent(c,ReminderReceiver.class).setAction(PARKING_ACTION),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
+  }
+  @Override public void onReceive(Context c,Intent intent){
+    if(intent!=null&&PARKING_ACTION.equals(intent.getAction())){
+      String stage=intent.getStringExtra("stage"),lbl=intent.getStringExtra("label");
+      String suffix=(lbl!=null&&!lbl.isEmpty())?" ("+lbl+")":"";
+      if("warn".equals(stage))notify(c,410,"Parking · 10 min restantes","Votre ticket de stationnement expire dans 10 minutes"+suffix+".");
+      else notify(c,411,"Parking · Temps expiré !","Votre durée de stationnement est terminée"+suffix+". Vérifiez votre véhicule.");
+      return;
+    }
+    check(c);schedule(c);AutoBackupJob.schedule(c,false);
+  }
 
 }
 
