@@ -5,7 +5,7 @@
   "java.project.referencedLibraries": [
     "tools/sdk/android-35/android.jar"
   ],
-  "java.project.outputPath": "build/vscode-bin",
+  "java.project.outputPath": "bin",
   "java.settings.url": ".vscode/jdt.prefs",
   "java.import.exclusions": [
     "**/node_modules/**",
