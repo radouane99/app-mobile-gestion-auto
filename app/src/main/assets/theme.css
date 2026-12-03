@@ -109,3 +109,6 @@ html[data-theme=dark] .magic-bar-card,html[data-theme=dark] .smart-fuel-more,htm
 html[data-theme=dark] .magic-mic-btn{background:#1d3342;border-color:#375160;color:#e4edf4}
 html[data-theme=dark] .smart-photo-hero{background:#142f2a;border-color:#3b846b;color:#e4edf4}
 html[data-theme=dark] .smart-auto-summary{background:#10232b;border-color:#2e6b5b;color:#8be8c6}
+html[data-theme=dark] .countdown-item{background:#13232f;border-color:#2d4352}
+html[data-theme=dark] .countdown-item.st-due{background:#381a1a;border-color:#7d332d}
+html[data-theme=dark] .countdown-item.st-warn{background:#382b15;border-color:#7d5d22}

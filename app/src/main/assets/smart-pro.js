@@ -285,10 +285,94 @@ function installSmartFormEnhancements(e, id) {
     }
   }
 
-  // D. Smart Document Auto-Dates (Assurance / Vignette / Visite Technique)
-  if (!id && ['insurance', 'vignette', 'inspection'].includes(type)) {
-    applySmartDocDates(type);
+  // D. Smart Document Duration (3m / 6m / 12m) & Live Monthly Split (Assurance / Vignette / Visite Technique)
+  if (['insurance', 'vignette', 'inspection'].includes(type)) {
+    if (!id) applySmartDocDates(type);
+    installSmartDocDuration(type, e, id);
   }
+}
+
+function setDocDurationMonths(months) {
+  const startEl = $('coverageStart'), endEl = $('coverageEnd'), remEl = $('reminderDate'), dateEl = $('date');
+  const start = (startEl && startEl.value) || (dateEl && dateEl.value) || L.day();
+  const nextStart = L.addMonths(start, months);
+  const end = new Date(Date.parse(nextStart + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  const rem = new Date(Date.parse(end + 'T12:00:00Z') - 15 * 86400000).toISOString().slice(0, 10);
+  if (startEl) startEl.value = start;
+  if (endEl) endEl.value = end;
+  if (remEl) remEl.value = rem;
+}
+
+function docCoverageMonths(start, end) {
+  if (!start || !end || end < start) return 12;
+  const days = L.days(start, end);
+  const approx = Math.round(days / 30.4375);
+  if (approx <= 1) return 1;
+  if (approx === 3) return 3;
+  if (approx === 6) return 6;
+  if (approx === 12) return 12;
+  return Math.max(1, approx);
+}
+
+function installSmartDocDuration(type, e, id) {
+  const costBox = $('costfields');
+  if (!costBox || $('smartDocDurationBox')) return;
+  const box = document.createElement('div');
+  box.id = 'smartDocDurationBox';
+  box.className = 'smart-fuel-panel';
+  const curMonths = e.coverageStart && e.coverageEnd ? docCoverageMonths(e.coverageStart, e.coverageEnd) : 12;
+  const durationChoices = type === 'insurance' ? [3, 6, 12] : type === 'inspection' ? [6, 12] : [12];
+
+  box.innerHTML = `
+    <div class="smart-chip-group">
+      <small class="muted">${spText('Durée de validité (calcul automatique par mois)', 'Coverage duration (auto monthly split)', 'مدة الصلاحية (تقسيم أوتوماتيكي على الشهور)')}</small>
+      <div class="smart-chips">
+        ${durationChoices.map(m => `<button type="button" class="smart-chip ${curMonths === m ? 'selected' : ''}" data-doc-months="${m}">${m} ${spText('mois', 'months', 'أشهر')}</button>`).join('')}
+      </div>
+    </div>
+    <div id="smartDocMonthlyPill" class="smart-auto-summary"></div>
+  `;
+  costBox.insertAdjacentElement('afterend', box);
+
+  let selectedMonths = curMonths;
+  function updateDocMonthlyPill() {
+    const c = Number($('cost')?.value || 0);
+    const s = $('coverageStart')?.value, en = $('coverageEnd')?.value;
+    const m = s && en && en >= s ? docCoverageMonths(s, en) : selectedMonths;
+    const pill = $('smartDocMonthlyPill');
+    if (!pill) return;
+    if (c > 0 && m > 0) {
+      const perM = c / m;
+      pill.innerHTML = `⚡ <b>${money(perM)} / ${spText('mois', 'month', 'شهر')}</b> <span>(${money(c)} ÷ ${m} ${spText('mois', 'months', 'شهر')})</span>`;
+    } else {
+      pill.innerHTML = `⚡ <span>${spText(`Le montant sera réparti automatiquement sur ${m} mois dans Mon bilan.`, `Amount will be split automatically over ${m} months in My report.`, `المبلغ غادي يتقسّم تلقائياً على ${m} شهر فالحصيلة الشهرية.`)}</span>`;
+    }
+  }
+
+  box.querySelectorAll('[data-doc-months]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedMonths = Number(btn.dataset.docMonths);
+      box.querySelectorAll('[data-doc-months]').forEach(b => b.classList.toggle('selected', b === btn));
+      if (type === 'vignette') {
+        const y = ($('date')?.value || L.day()).slice(0, 4);
+        if ($('coverageStart')) $('coverageStart').value = y + '-01-01';
+        if ($('coverageEnd')) $('coverageEnd').value = y + '-12-31';
+        if ($('reminderDate')) $('reminderDate').value = (Number(y) + 1) + '-01-10';
+      } else {
+        setDocDurationMonths(selectedMonths);
+      }
+      updateDocMonthlyPill();
+    });
+  });
+
+  $('cost')?.addEventListener('input', updateDocMonthlyPill);
+  $('coverageStart')?.addEventListener('change', updateDocMonthlyPill);
+  $('coverageEnd')?.addEventListener('change', updateDocMonthlyPill);
+  $('date')?.addEventListener('change', () => {
+    if (!id && type !== 'vignette') setDocDurationMonths(selectedMonths);
+    updateDocMonthlyPill();
+  });
+  updateDocMonthlyPill();
 }
 
 function quickSnapOdometer() {
@@ -992,4 +1076,201 @@ function renderSmartMagicBar() {
       </div>
     </div>
   `;
+}
+
+// ===========================================================================
+// 9. TABLEAU DE SUIVI VIDANGE, PNEUS & DOCUMENTS (lié au dernier compteur réel)
+// ===========================================================================
+function buildMaintenanceCountdownItems() {
+  const today = L.day();
+  const km = currentKm();
+  const hasKmNow = km > 0;
+  const items = [];
+
+  // 1. Vidange (Oil change)
+  const lastOil = L.sorted(data).filter(e => e.type === 'oil').at(-1);
+  if (lastOil) {
+    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval, months: data.vehicle.oilMonths, warnKm: 500 };
+    const nextKm = lastOil.km + plan.km;
+    const remKm = hasKmNow ? (nextKm - km) : null;
+    const nextDate = L.addMonths(lastOil.date, plan.months);
+    const remDays = L.days(today, nextDate) - 1;
+    const pctKm = hasKmNow && plan.km > 0 ? Math.max(0, Math.min(100, Math.round(((km - lastOil.km) / plan.km) * 100))) : 0;
+    const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= (plan.warnKm || 500)) || remDays <= 30 ? 'warn' : 'ok';
+    items.push({
+      id: 'oil', icon: 'oil',
+      title: spText('Vidange moteur', 'Oil change', 'الفيدانج (زيت المحرك)'),
+      status, pct: pctKm,
+      mainRight: remKm !== null
+        ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`Dépassée de ${n(Math.abs(remKm))} km`, `Overdue by ${n(Math.abs(remKm))} km`, `فاتت بـ ${n(Math.abs(remKm))} كم`))
+        : spText(`Échéance ${date(nextDate)}`, `Due ${date(nextDate)}`, `الموعد ${date(nextDate)}`),
+      sub: spText(`Dernière : ${n(lastOil.km)} km (${date(lastOil.date)}) · Prochaine : ${n(nextKm)} km ou ${date(nextDate)}`, `Last: ${n(lastOil.km)} km (${date(lastOil.date)}) · Next: ${n(nextKm)} km or ${date(nextDate)}`, `آخر فيدانج: ${n(lastOil.km)} كم (${date(lastOil.date)}) · الجاي: ${n(nextKm)} كم أو ${date(nextDate)}`),
+      action: "openForm('oil')", btn: spText('Enregistrer', 'Log', 'تسجيل')
+    });
+  } else {
+    items.push({
+      id: 'oil', icon: 'oil', title: spText('Vidange moteur', 'Oil change', 'الفيدانج (زيت المحرك)'),
+      status: 'missing', pct: 0,
+      mainRight: spText('À renseigner', 'Not set', 'غير مسجّل'),
+      sub: spText('Ajoutez votre dernière vidange pour suivre les km restants automatiquement.', 'Add your last oil change to track remaining km.', 'سجّل آخر فيدانج باش يحسب ليك شحال باقي أوتوماتيكياً.'),
+      action: "openForm('oil')", btn: spText('Ajouter', 'Add', 'إضافة')
+    });
+  }
+
+  // 2. Pneus (Tires — Avant & Arrière)
+  const frontTire = L.tireLast(data, 'front'), rearTire = L.tireLast(data, 'rear');
+  const tireList = frontTire && rearTire && frontTire.id === rearTire.id
+    ? [[spText('Pneus (4 roues)', 'Tires (All 4)', 'العجلات (الرويض 4)'), frontTire]]
+    : [[spText('Pneus Avant', 'Front Tires', 'العجلات الأمامية'), frontTire], [spText('Pneus Arrière', 'Rear Tires', 'العجلات الخلفية'), rearTire]];
+
+  for (const [label, lastT] of tireList) {
+    if (lastT) {
+      const intervalKm = data.vehicle.tireInterval || 40000;
+      const intervalM = data.vehicle.tireMonths || 60;
+      const nextKm = lastT.hasKm !== false ? lastT.km + intervalKm : null;
+      const remKm = hasKmNow && nextKm !== null ? (nextKm - km) : null;
+      const nextDate = L.addMonths(lastT.date, intervalM);
+      const remDays = L.days(today, nextDate) - 1;
+      const pctKm = hasKmNow && nextKm !== null && intervalKm > 0 ? Math.max(0, Math.min(100, Math.round(((km - lastT.km) / intervalKm) * 100))) : 0;
+      const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= 3000) || remDays <= 60 ? 'warn' : 'ok';
+      items.push({
+        id: 'tires-' + label, icon: 'tires', title: label, status, pct: pctKm,
+        mainRight: remKm !== null
+          ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`À changer (${n(Math.abs(remKm))} km)`, `Replace now`, `خاصهم يتبدّلو!`))
+          : spText(`Jusqu’au ${date(nextDate)}`, `Until ${date(nextDate)}`, `حتى ${date(nextDate)}`),
+        sub: spText(`Changés à ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'} (${date(lastT.date)}) · Prévu à ${nextKm ? n(nextKm) + ' km' : date(nextDate)}`, `Changed at ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'} (${date(lastT.date)})`, `تبدّلو فـ ${lastT.hasKm !== false ? n(lastT.km) + ' كم' : '—'} (${date(lastT.date)}) · التبديل الجاي فـ ${nextKm ? n(nextKm) + ' كم' : date(nextDate)}`),
+        action: "openForm('tires')", btn: spText('Changer', 'Log', 'تسجيل')
+      });
+    } else if (tireList.length === 1 || label.includes('Avant') || label.includes('Front') || label.includes('الأمامية')) {
+      items.push({
+        id: 'tires-none', icon: 'tires', title: spText('Pneus (durée de vie)', 'Tires (lifespan)', 'العجلات (الرويض)'),
+        status: 'missing', pct: 0,
+        mainRight: spText('À renseigner', 'Not set', 'غير مسجّل'),
+        sub: spText(`Intervalle réglé : ${n(data.vehicle.tireInterval || 40000)} km · ajoutez le dernier changement.`, `Interval: ${n(data.vehicle.tireInterval || 40000)} km · log last change.`, `المسافة المحددة: ${n(data.vehicle.tireInterval || 40000)} كم · سجّل آخر مرة بدّلتي الرويض.`),
+        action: "openForm('tires')", btn: spText('Ajouter', 'Add', 'إضافة')
+      });
+      break;
+    }
+  }
+
+  // 3. Documents (Assurance 6/12m, Visite 12m, Vignette 12m)
+  const docDefs = [
+    ['insurance', spText('Assurance', 'Insurance', 'التأمين')],
+    ['inspection', spText('Visite technique', 'Technical inspection', 'الفحص التقني')],
+    ['vignette', spText('Vignette', 'Road tax (Vignette)', 'الضريبة السنوية')]
+  ];
+  for (const [type, title] of docDefs) {
+    const lastD = (data.entries || []).filter(e => e.type === type).sort((a, b) => (a.coverageEnd || a.date).localeCompare(b.coverageEnd || b.date)).at(-1);
+    if (lastD && lastD.coverageStart && lastD.coverageEnd) {
+      const m = docCoverageMonths(lastD.coverageStart, lastD.coverageEnd);
+      const totalD = Math.max(1, L.days(lastD.coverageStart, lastD.coverageEnd));
+      const elapsed = Math.max(0, L.days(lastD.coverageStart, today));
+      const remDays = L.days(today, lastD.coverageEnd) - 1;
+      const pct = Math.max(0, Math.min(100, Math.round((elapsed / totalD) * 100)));
+      const status = remDays < 0 ? 'due' : remDays <= 30 ? 'warn' : 'ok';
+      const monthlyShare = lastD.cost > 0 ? money(lastD.cost / m) + '/' + spText('mois', 'mo', 'شهر') : '';
+      items.push({
+        id: type, icon: 'document', title, status, pct,
+        mainRight: remDays < 0 ? spText(`Expirée (${Math.abs(remDays)} j)`, `Expired (${Math.abs(remDays)}d)`, `سالات (${Math.abs(remDays)} يوم)`) : spText(`Reste ${remDays} j`, `${remDays}d left`, `باقي ${remDays} يوم`),
+        sub: `${money(lastD.cost)} (${m} ${spText('mois', 'mo', 'شهر')}${monthlyShare ? ' · ' + monthlyShare : ''}) · ${spText('jusqu’au ', 'until ', 'إلى غاية ')}${date(lastD.coverageEnd)}`,
+        action: `openForm('${type}')`, btn: spText('Renouveler', 'Renew', 'تجديد')
+      });
+    } else {
+      items.push({
+        id: type, icon: 'document', title, status: 'missing', pct: 0,
+        mainRight: spText('À renseigner', 'Not set', 'غير مسجّل'),
+        sub: spText('Ajoutez la date de validité pour répartir le coût par mois et recevoir un rappel.', 'Add validity dates to split monthly cost and get reminders.', 'أدخل الثمن والمدة باش يتقسّم على الشهور وتوصّل بالتذكير.'),
+        action: `openForm('${type}')`, btn: spText('Ajouter', 'Add', 'إضافة')
+      });
+    }
+  }
+
+  // 4. Enabled custom plans (Distribution, Freins, Batterie, Filtres…)
+  for (const plan of (data.plans || []).filter(p => p.enabled)) {
+    const next = L.nextService(data, plan);
+    if (!next) continue;
+    const remKm = hasKmNow && next.km ? (next.km - km) : null;
+    const remDays = next.date ? (L.days(today, next.date) - 1) : null;
+    const pct = hasKmNow && next.km && plan.kmInterval > 0 ? Math.max(0, Math.min(100, Math.round(((km - next.last.km) / plan.kmInterval) * 100))) : 0;
+    const status = (remKm !== null && remKm <= 0) || (remDays !== null && remDays <= 0) ? 'due' : (remKm !== null && remKm <= 1000) || (remDays !== null && remDays <= 30) ? 'warn' : 'ok';
+    items.push({
+      id: 'plan-' + plan.type, icon: 'repair', title: labels[plan.type] || plan.type, status, pct,
+      mainRight: remKm !== null ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : (remDays !== null ? spText(`Reste ${remDays} j`, `${remDays}d left`, `باقي ${remDays} يوم`) : '—'),
+      sub: spText(`Dernier : ${date(next.last.date)}${next.km ? ' · Prévu à ' + n(next.km) + ' km' : ''}`, `Last: ${date(next.last.date)}${next.km ? ' · Next at ' + n(next.km) + ' km' : ''}`, `آخر مرة: ${date(next.last.date)}${next.km ? ' · الجاي فـ ' + n(next.km) + ' كم' : ''}`),
+      action: `openForm('${plan.type}')`, btn: spText('Enregistrer', 'Log', 'تسجيل')
+    });
+  }
+
+  return items;
+}
+
+function renderMaintenanceCountdownBoard(compact = false) {
+  const items = buildMaintenanceCountdownItems();
+  const shown = compact ? items.slice(0, 3) : items;
+  const km = currentKm();
+  return `
+    <section class="card countdown-board" style="margin-top:14px">
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <h3 style="margin:0">⏳ ${spText('Échéances en direct (Vidange, Pneus, Papiers)', 'Live Maintenance Countdown', 'متى تبدّل الفيدانج، الرويض والوثائق')}</h3>
+          <small class="muted">${km > 0 ? spText('Basé sur votre dernier compteur : ', 'Based on latest odometer: ', 'حسب آخر عداد مسجّل: ') + '<b>' + n(km) + ' km</b>' : spText('Ajoutez un relevé compteur pour le suivi km', 'Add an odometer reading for km tracking', 'سجّل العداد باش يبان ليك شحال باقي بالكيلومتر')}</small>
+        </div>
+        ${compact ? `<button type="button" class="link" onclick="navigate('maintenance')">${spText('Tout voir', 'View all', 'الكل')} →</button>` : ''}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${shown.map(it => `
+          <div class="countdown-item st-${it.status}">
+            <div class="row" style="gap:8px">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px">${uiIcon(it.icon)} ${esc(it.title)}</span>
+              <span class="road-check-badge ${it.status}">${esc(it.mainRight)}</span>
+            </div>
+            ${it.status !== 'missing' ? `<div class="progress" style="margin:7px 0 5px"><i class="cap-fill ${it.status === 'due' ? 'over' : it.status}" style="width:${it.pct}%"></i></div>` : ''}
+            <div class="row" style="gap:8px;margin-top:3px">
+              <small class="muted" style="flex:1;line-height:1.4">${esc(it.sub)}</small>
+              <button type="button" class="link" style="padding:2px 6px;flex:none" onclick="${it.action}">${esc(it.btn)}</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+// ===========================================================================
+// 10. EXPORT EXCEL CSV POUR N'IMPORTE QUELLE PÉRIODE (Du ... au ...)
+// ===========================================================================
+function exportRangeCsv(start, end) {
+  const rows = L.sorted(data).filter(e => e.date >= start && e.date <= end);
+  if (!rows.length) {
+    toast(spText('Aucune dépense sur cette période.', 'No expenses in this period.', 'ما كاين حتى مصروف فهاد الفترة.'));
+    return;
+  }
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const header = ['Date', 'Catégorie', 'Montant (DH)', 'Kilométrage', 'Litres', 'Début validité', 'Fin validité', 'Note'].map(q).join(';');
+  const lines = rows.map(e => [e.date, labels[e.type] || e.type, e.cost, e.hasKm === false ? '' : e.km, e.liters ?? '', e.coverageStart || '', e.coverageEnd || '', e.note || ''].map(q).join(';'));
+  const csv = '\uFEFF' + [header, ...lines].join('\r\n');
+  if (window.Android?.exportCsv) {
+    Android.exportCsv(csv, start.slice(0, 7));
+  } else {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `AutoCarnet-${start}_${end}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(spText('Export Excel CSV téléchargé.', 'Excel CSV downloaded.', 'تم تحميل ملف Excel CSV.'));
+  }
+}
+
+function shareTcoWhatsApp(r) {
+  const lines = [
+    `📊 *AutoCarnet · Bilan Global (${r.start} → ${r.end})*`,
+    `🚗 *Véhicule* : ${data.vehicle?.name || 'Ma voiture'}`,
+    `💰 *Coût réel réparti* : *${money(r.allocated)}* (Payé : ${money(r.paid)})`,
+    `📅 *Coût par mois* : *${money(r.perMonth)} / mois*`,
+    `📆 *Coût par jour* : ${money(r.perDay)} / jour`,
+    r.km > 0 ? `🛣️ *Distance* : ${n(r.km)} km (${money(r.perKm)} / km)` : '',
+    '📱 _Généré par AutoCarnet_'
+  ].filter(Boolean);
+  const text = lines.join('\n');
+  if (window.Android?.shareText) Android.shareText(text, 'Bilan Global AutoCarnet');
+  else window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
 }

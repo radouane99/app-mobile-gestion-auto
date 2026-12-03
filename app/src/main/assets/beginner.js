@@ -86,6 +86,8 @@ function renderBeginner(){
       </button>
       ${typeof renderMonthlyBudgetBar==='function'?renderMonthlyBudgetBar(selectedMonth):''}
 
+      ${typeof renderMaintenanceCountdownBoard==='function'?renderMaintenanceCountdownBoard(true):''}
+
       ${typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
 
       <div class="section row">

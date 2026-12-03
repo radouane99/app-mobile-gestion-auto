@@ -118,4 +118,36 @@ assert.equal(L.valid(global.data), true);
 assert.equal(AL.answer(global.data, 'voyant check engine allume', '2026-11').action, 'dashLights');
 assert.equal(AL.answer(global.data, 'bilan annuel 2026', '2026-11').action, 'annualSummary');
 assert.equal(AL.answer(global.data, 'horodateur sabot', '2026-11').action, 'parking');
-console.log('Morocco, Dashboard KM Tracker, v3.14 & v3.15 Smart Pro tests passed!');
+
+// 7. Tests v3.17 (TCO Custom Date Range, 6m/12m Insurance Split & Live Oil/Tires Countdown)
+global.WorkflowLogic = require('../../app/src/main/assets/workflow-logic.js');
+const FL = require('../../app/src/main/assets/finance-logic.js');
+assert.equal(docCoverageMonths('2026-01-01', '2026-12-31'), 12);
+assert.equal(docCoverageMonths('2026-01-01', '2026-06-30'), 6);
+assert.equal(docCoverageMonths('2026-01-01', '2026-03-31'), 3);
+const tcoData = L.blank();
+tcoData.vehicle.baselineDate = '2026-01-01';
+tcoData.vehicle.baselineKm = 60000;
+tcoData.entries = [
+  { id: 'ins6', type: 'insurance', date: '2026-01-01', km: 0, hasKm: false, cost: 1200, coverageStart: '2026-01-01', coverageEnd: '2026-06-30', note: '' },
+  { id: 'vig12', type: 'vignette', date: '2026-01-10', km: 0, hasKm: false, cost: 700, coverageStart: '2026-01-01', coverageEnd: '2026-12-31', note: '' },
+  { id: 'vis12', type: 'inspection', date: '2026-01-15', km: 0, hasKm: false, cost: 360, coverageStart: '2026-01-01', coverageEnd: '2026-12-31', note: '' },
+  { id: 'f1', type: 'fuel', date: '2026-02-10', km: 61000, hasKm: true, cost: 500, liters: 40, full: true, note: '' },
+  { id: 'oil1', type: 'oil', date: '2026-01-05', km: 60000, hasKm: true, cost: 500, note: '' },
+  { id: 'tire1', type: 'tires', date: '2026-01-05', km: 60000, hasKm: true, cost: 2400, tire: { position: 'all', brand: '', size: '', dot: '' }, note: '' }
+];
+const febRange = FL.range(tcoData, '2026-02-01', '2026-02-28');
+assert.equal(febRange.km, 1000);
+assert.equal(febRange.paid, 500);
+assert.ok(febRange.rows.find(r => r.type === 'insurance').allocated > 180 && febRange.rows.find(r => r.type === 'insurance').allocated < 195); // 28/181 of 1200 DH (6-month policy)
+assert.ok(febRange.rows.find(r => r.type === 'vignette').allocated > 50 && febRange.rows.find(r => r.type === 'vignette').allocated < 56); // 28/365 of 700 DH
+assert.ok(febRange.perMonth > 0 && febRange.perDay > 0 && febRange.perKm > 0);
+global.data = tcoData;
+global.labels = { oil: 'Vidange', tires: 'Pneus' };
+global.n = (x, d = 0) => Number(x).toFixed(d);
+global.date = s => s;
+global.money = x => Number(x).toFixed(2) + ' DH';
+const countdown = buildMaintenanceCountdownItems();
+assert.ok(countdown.find(x => x.id === 'oil').mainRight.includes('9000'));
+assert.ok(countdown.find(x => x.id.startsWith('tires')).mainRight.includes('39000'));
+console.log('Morocco, Dashboard KM Tracker, v3.14, v3.15 & v3.17 TCO/Countdown tests passed!');
