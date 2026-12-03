@@ -8,7 +8,7 @@ Copy-Item app\src\main\res\* "$stage\res" -Recurse -Force
 Copy-Item personal\overlay\personal.js "$stage\assets\personal.js" -Force
 $utf8=[System.Text.UTF8Encoding]::new($false)
 foreach($file in Get-ChildItem app\src\main\java\ma\autocarnet -Filter *.java){$source=[IO.File]::ReadAllText($file.FullName).Replace('ma.autocarnet','ma.autocarnet.radouane');[IO.File]::WriteAllText((Join-Path "$stage\java" $file.Name),$source,$utf8)}
-$manifest=[IO.File]::ReadAllText("$PSScriptRoot\app\src\main\AndroidManifest.xml").Replace('ma.autocarnet','ma.autocarnet.radouane').Replace('versionCode="43"','versionCode="23"').Replace('versionName="3.19.1"','versionName="3.19.1-Radouane.23"')
+$manifest=[IO.File]::ReadAllText("$PSScriptRoot\app\src\main\AndroidManifest.xml").Replace('ma.autocarnet','ma.autocarnet.radouane').Replace('versionCode="44"','versionCode="24"').Replace('versionName="3.20"','versionName="3.20-Radouane.24"')
 [IO.File]::WriteAllText("$stage\AndroidManifest.xml",$manifest,$utf8)
 if(Test-Path "$stage\res\xml\shortcuts.xml"){[IO.File]::WriteAllText("$stage\res\xml\shortcuts.xml",[IO.File]::ReadAllText("$stage\res\xml\shortcuts.xml").Replace('ma.autocarnet','ma.autocarnet.radouane'),$utf8)}
 & node personal\prepare-personal.cjs

@@ -43,8 +43,9 @@ function renderBeginner(){
       ${typeof renderCarHealthCard==='function'?renderCarHealthCard():''}
       ${typeof renderDieselFapTip==='function'?renderDieselFapTip():''}
       <div id="easyVehicle"></div>
+      ${typeof renderVirtualFuelGaugeCard==='function'?renderVirtualFuelGaugeCard():''}
       ${typeof renderQuickOdometerBar==='function'?renderQuickOdometerBar():''}
-      ${typeof renderWeeklyPulseCard==='function'?renderWeeklyPulseCard():''}
+      ${typeof renderWeeklyCockpitCard==='function'?renderWeeklyCockpitCard():(typeof renderWeeklyPulseCard==='function'?renderWeeklyPulseCard():'')}
       ${typeof renderLastFuelAutonomyPill==='function'?renderLastFuelAutonomyPill():''}
 
       <div class="easy-actions">

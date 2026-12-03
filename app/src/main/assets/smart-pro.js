@@ -802,7 +802,7 @@ const VEHICLE_SCOPED_KEYS = [
   'vehicle', 'entries', 'trash', 'plans', 'reserves', 'tireProfile', 'monthlyClosing', 'monthlyCheck',
   'pocket', 'vault', 'vehicleSpecs', 'accidentDraft', 'jawaz', 'visiteCheck', 'monthlyBudget',
   'parking', 'parts', 'subscriptions', 'roadCases', 'conditionSessions', 'coachProfile', 'assistance',
-  'drivingTags', 'drivingReminder', 'fuelPrices', 'recurringBills'
+  'drivingTags', 'drivingReminder', 'fuelPrices', 'recurringBills', 'commutes'
 ];
 
 function extractActiveSnapshot() {
@@ -2102,15 +2102,24 @@ function openSmartKmModal() {
 // Home Screen: Quick Odometer Bar (1-second reading)
 function renderQuickOdometerBar() {
   const cur = currentKm();
+  const commutes = getEffectiveCommutes(data);
   return `
     <div class="quick-odo-bar">
       <div style="flex:1;min-width:0">
-        <small class="muted">🧭 ${spText('Relevé compteur rapide', '1-sec odometer', 'سجّل العداد فثانية')} ${cur > 0 ? '· <b>' + n(cur) + ' km</b>' : ''}</small>
+        <div class="row" style="margin-bottom:4px">
+          <small class="muted">🧭 ${spText('Relevé compteur rapide', '1-sec odometer', 'سجّل العداد فثانية')} ${cur > 0 ? '· <b>' + n(cur) + ' km</b>' : ''}</small>
+          <button type="button" class="link" style="padding:0;font-size:11px" onclick="openCommutesModal()">⚙️ ${spText('Mes trajets', 'My routes', 'مشاويري')}</button>
+        </div>
         <div class="quick-odo-row">
-          <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + 30) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
+          <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + (commutes[0]?.km || 30)) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
           <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 14px;min-height:40px" onclick="quickSaveOdometer()">✓</button>
           <button type="button" class="secondary" style="width:auto;margin-top:0;padding:8px 10px;min-height:40px" onclick="flashCompteur()" aria-label="Photo">📷</button>
         </div>
+        ${cur > 0 && commutes.length ? `
+          <div class="smart-chips" style="margin-top:8px">
+            ${commutes.map(c => `<button type="button" class="smart-chip" onclick="quickApplyCommute('${esc(c.id)}',${c.km},'${esc(c.title).replace(/'/g, '')}')">${c.icon || '🚗'} ${esc(c.title)} <b>+${c.km} km</b></button>`).join('')}
+          </div>
+        ` : ''}
       </div>
     </div>
   `;
@@ -2203,7 +2212,7 @@ function renderUndoQuickExpenseBar() {
   if (!q || Date.now() > q.expiresAt) return '';
   return `
     <div class="undo-quick-bar">
-      <span>✓ ${esc(q.label)} · <b>${money(q.amount)}</b></span>
+      <span>✓ ${esc(q.label)}${q.isReading ? '' : ' · <b>' + money(q.amount) + '</b>'}</span>
       <button type="button" class="link danger" style="padding:2px 6px" onclick="undoLastQuickExpense()">↩ ${spText('Annuler', 'Undo', 'تراجع')}</button>
     </div>
   `;
@@ -2229,6 +2238,276 @@ function renderDieselFapTip() {
         <small>${spText(`${daysSinceVoyage} jours en ville sans autoroute. Un trajet de 20 min à ~2 500 tr/min aide à garder le FAP et la vanne EGR propres.`, `${daysSinceVoyage} days of city-only driving. A 20-min highway drive keeps your DPF & EGR clean.`, `دازو ${daysSinceVoyage} يوم غير فالمدينة بلا طريق سريعة. 20 دقيقة فلوطوروت كتعاون تنقّي الـ FAP و EGR وتحافظ على الموطور.`)}</small>
       </div>
       <button type="button" class="link" style="padding:4px 6px" onclick="localStorage.setItem('autocarnet-fap-snooze',String(Date.now()+10*86400000));render()" aria-label="OK">✕</button>
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 17. MODERN COCKPIT (v3.20): JAUGE RÉSERVOIR RÉELLE + SPARKLINE + ECO-SCORE + TRAJETS
+// ===========================================================================
+function computeVirtualFuelGauge(d) {
+  const src = d || data;
+  const cons = L.consumption(src);
+  if (!cons || !Number.isFinite(cons) || cons <= 0) return null;
+  const fuels = L.sorted(src).filter(e => e.type === 'fuel' && e.hasKm !== false && e.km > 0 && e.liters > 0);
+  const fullFills = fuels.filter(e => e.full === true);
+  if (!fullFills.length) return null;
+
+  const maxFullLiters = Math.max(...fullFills.map(e => e.liters));
+  const tankCap = Math.max(50, Math.min(90, Math.ceil(maxFullLiters)));
+  const lastFull = fullFills[fullFills.length - 1];
+  const lastFullIdx = fuels.lastIndexOf(lastFull);
+
+  // Chronological physical simulation from the latest real full tank
+  let level = tankCap;
+  let prevKm = lastFull.km;
+  for (let i = lastFullIdx + 1; i < fuels.length; i++) {
+    const f = fuels[i];
+    const deltaKm = Math.max(0, f.km - prevKm);
+    const burned = (deltaKm * cons) / 100;
+    level = Math.max(2, level - burned);
+    level = Math.min(tankCap, level + f.liters);
+    prevKm = f.km;
+  }
+  const curKm = Math.max(prevKm, currentKm());
+  const finalBurn = (Math.max(0, curKm - prevKm) * cons) / 100;
+  const litersLeft = Math.max(0, Math.min(tankCap, Math.round((level - finalBurn) * 10) / 10));
+  const pct = Math.max(0, Math.min(100, Math.round((litersLeft / tankCap) * 100)));
+  const rangeKm = Math.max(0, Math.round((litersLeft / cons) * 100));
+  const pace = computeMedianCityDailyKm(src);
+  const cityDaysLeft = pace.cityDailyKm >= 5 ? Math.round(rangeKm / pace.cityDailyKm) : null;
+  const latestFill = fuels[fuels.length - 1];
+  return {
+    litersLeft, tankCap, pct, rangeKm, cityDaysLeft,
+    cons: Math.round(cons * 100) / 100,
+    basedOnDate: latestFill.date,
+    basedOnKm: curKm,
+    status: pct <= 18 ? 'red' : pct <= 35 ? 'amber' : 'green'
+  };
+}
+
+function renderVirtualFuelGaugeCard() {
+  const g = computeVirtualFuelGauge(data);
+  if (!g) return '';
+  const r = 42, circ = Math.PI * r;
+  const dash = Math.round((g.pct / 100) * circ);
+  const strokeColor = g.status === 'red' ? '#dc2626' : g.status === 'amber' ? '#f59e0b' : '#10b981';
+  return `
+    <div class="cockpit-gauge-card">
+      <div class="gauge-svg-wrap">
+        <svg viewBox="0 0 100 58" width="112" height="65" aria-hidden="true">
+          <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9" stroke-linecap="round"/>
+          <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" stroke="${strokeColor}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${dash} ${Math.ceil(circ)}"/>
+          <text x="50" y="42" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">${g.pct}%</text>
+          <text x="50" y="54" text-anchor="middle" fill="rgba(255,255,255,.78)" font-size="8">~${n(g.litersLeft, 1)} L / ${g.tankCap} L</text>
+        </svg>
+      </div>
+      <div style="flex:1;min-width:0">
+        <small style="opacity:.82;font-size:11px;display:block">⛽ ${spText('RÉSERVOIR ESTIMÉ (DONNÉES RÉELLES)', 'LIVE FUEL GAUGE (REAL DATA)', 'المازوط التقريبي فالريزيرفوار')}</small>
+        <strong style="display:block;font-size:21px;letter-spacing:-.5px;margin:2px 0">≈ ${n(g.rangeKm)} km ${spText('restants', 'range', 'باقية')}</strong>
+        <small style="opacity:.88;font-size:11.5px;display:block;line-height:1.4">
+          ${g.cityDaysLeft !== null ? `🏙️ <b>≈ ${g.cityDaysLeft} ${spText('jours en ville', 'city days', 'يوم فالمدينة')}</b> · ` : ''}${n(g.cons, 2)} L/100 · ${spText('au', 'at', 'عند')} ${n(g.basedOnKm)} km
+        </small>
+      </div>
+    </div>
+  `;
+}
+
+function getEffectiveCommutes(d) {
+  const src = d || data;
+  if (Array.isArray(src.commutes) && src.commutes.length) return src.commutes;
+  const pace = computeMedianCityDailyKm(src);
+  if (pace.cityDailyKm >= 5) {
+    const km = Math.round(pace.cityDailyKm);
+    return [{ id: 'learned-city', title: spText('Journée ville', 'City day', 'نهار فالمدينة'), km, icon: '🏙️', learned: true }];
+  }
+  return [];
+}
+
+function quickApplyCommute(id, kmDelta, title) {
+  const cur = currentKm();
+  const delta = Math.round(Number(kmDelta));
+  if (!cur || !Number.isFinite(delta) || delta <= 0) return;
+  const nextKm = cur + delta;
+  const prev = data.entries;
+  const entry = {
+    id: crypto.randomUUID(),
+    type: 'reading',
+    date: L.day(),
+    km: nextKm,
+    hasKm: true,
+    cost: 0,
+    note: spText('Trajet habituel · ', 'Routine trip · ', 'مشوار معتاد · ') + title,
+    photos: []
+  };
+  data.entries = [...data.entries, entry];
+  if (!L.valid(data) || !save()) { data.entries = prev; toast(spText('Enregistrement impossible.', 'Save failed.', 'تعذر الحفظ.')); return; }
+  window._lastQuickExpense = { id: entry.id, label: `${title} (+${delta} km)`, amount: 0, isReading: true, expiresAt: Date.now() + 8000 };
+  render();
+  toast(`🧭 ${title} (+${delta} km) → ${n(nextKm)} km`);
+  setTimeout(() => {
+    if (window._lastQuickExpense?.id === entry.id) { window._lastQuickExpense = null; render(); }
+  }, 8100);
+}
+
+function openCommutesModal() {
+  const list = data.commutes || [];
+  const pace = computeMedianCityDailyKm(data);
+  const learnedKm = pace.cityDailyKm >= 5 ? Math.round(pace.cityDailyKm) : '';
+  $('form').dataset.mode = 'commutes';
+  $('formtitle').textContent = spText('Mes trajets habituels (1 clic)', 'My Routine Routes (1 tap)', 'مشاويري المعتادة (بضغطة وحدة)');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Enregistrez vos distances réelles (ex: Travail A/R, Centre-ville). Un clic met à jour votre compteur même sans regarder le tableau de bord.', 'Save your real everyday distances (Work round-trip, Downtown). One tap updates your odometer.', 'سجّل المسافات الحقيقية ديال مشاويرك اليومية (الخدمة ذهاب وإياب، سونطر فيل…). ضغطة وحدة كتزيدهم فالعداد بلا ما تشوف الطابلو.')}</p>
+    ${learnedKm ? `<div class="sub-box" style="margin:8px 0">🧠 ${spText('Votre moyenne ville réelle détectée', 'Your real detected city average', 'معدّلك اليومي الحقيقي فالمدينة')} : <b>${learnedKm} km / ${spText('jour', 'day', 'نهار')}</b></div>` : ''}
+    ${list.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin:10px 0">${list.map(c => `
+      <div class="sub-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div><b>${c.icon || '🚗'} ${esc(c.title)}</b><small class="muted" style="display:block">+${c.km} km</small></div>
+        <button type="button" class="link danger" onclick="deleteCommute('${esc(c.id)}')">✕</button>
+      </div>
+    `).join('')}</div>` : ''}
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin-bottom:8px">＋ ${spText('Ajouter un trajet habituel', 'Add routine route', 'إضافة مشوار معتاد')}</h3>
+      <div class="smart-chips" style="margin-bottom:8px">
+        <button type="button" class="smart-chip" onclick="$('cmTitle').value='Travail (A/R)';$('cmIcon').value='🏢'${learnedKm ? `;$('cmKm').value='${learnedKm}'` : ''}">🏢 ${spText('Travail A/R', 'Work A/R', 'الخدمة A/R')}</button>
+        <button type="button" class="smart-chip" onclick="$('cmTitle').value='Centre-ville';$('cmIcon').value='🏙️'">🏙️ ${spText('Centre-ville', 'Downtown', 'سونطر فيل')}</button>
+        <button type="button" class="smart-chip" onclick="$('cmTitle').value='Famille / Sortie';$('cmIcon').value='🏠'">🏠 ${spText('Famille', 'Family', 'العائلة')}</button>
+      </div>
+      ${field('cmTitle', spText('Nom du trajet', 'Route name', 'اسم المشوار'), 'text', '', 'required maxlength="60" placeholder="Ex. Travail (A/R)"')}
+      <div class="fields">
+        <div>${field('cmKm', spText('Distance réelle (km)', 'Real distance (km)', 'المسافة الحقيقية (كم)'), 'number', learnedKm, 'required min="1" max="1000" step="1"')}</div>
+        <div><label for="cmIcon">${spText('Icône', 'Icon', 'أيقونة')}</label><select id="cmIcon"><option value="🏢">🏢 Travail</option><option value="🏙️">🏙️ Ville</option><option value="🏠">🏠 Maison</option><option value="🛣️">🛣️ Route</option></select></div>
+      </div>
+      <button type="submit" class="primary">${spText('Enregistrer ce trajet', 'Save route', 'حفظ المشوار')}</button>
+    </div>
+  `;
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const title = ($('cmTitle')?.value || '').trim();
+    const km = Math.round(Number($('cmKm')?.value || 0));
+    const icon = $('cmIcon')?.value || '🚗';
+    if (!title || !Number.isFinite(km) || km <= 0 || km > 1000) return;
+    const prev = data.commutes;
+    data.commutes = [...(data.commutes || []), { id: 'cm-' + crypto.randomUUID().slice(0, 8), title, km, icon }];
+    if (!L.valid(data) || !save()) { data.commutes = prev; return; }
+    toast('✓ ' + title + ' (+' + km + ' km)');
+    openCommutesModal();
+  };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+function deleteCommute(id) {
+  const prev = data.commutes;
+  data.commutes = (data.commutes || []).filter(c => c.id !== id);
+  if (!L.valid(data) || !save()) { data.commutes = prev; return; }
+  openCommutesModal();
+}
+
+function computeRealEcoScore(d) {
+  const src = d || data;
+  const pillars = [];
+  const cons = L.consumption(src);
+  if (cons && cons > 0) {
+    const isEss = ((src.vehicle?.fuel || '').toLowerCase().includes('essence'));
+    const ideal = isEss ? 6.2 : 5.2;
+    const score = Math.max(35, Math.min(100, Math.round(100 - Math.max(0, cons - ideal) * 14)));
+    pillars.push({ label: spText('Consommation', 'Consumption', 'الاستهلاك'), score, detail: `${n(cons, 2)} L/100 km` });
+  }
+  const anchors = getOdometerAnchors(src);
+  if (anchors.length >= 2) {
+    const daysAgo = Math.max(0, L.days(anchors[anchors.length - 1].date, L.day()) - 1);
+    const score = daysAgo <= 3 ? 100 : daysAgo <= 7 ? 85 : daysAgo <= 14 ? 65 : 45;
+    pillars.push({ label: spText('Régularité compteur', 'Odometer tracking', 'انتظام العداد'), score, detail: daysAgo === 0 ? spText('Aujourd’hui', 'Today', 'اليوم') : spText(`Il y a ${daysAgo} j`, `${daysAgo}d ago`, `منذ ${daysAgo} يوم`) });
+  }
+  if (typeof data !== 'undefined' && src === data) {
+    const board = buildMaintenanceCountdownItems().filter(x => ['oil', 'insurance', 'inspection', 'vignette'].includes(x.id) && x.status !== 'missing');
+    if (board.length) {
+      const okCount = board.filter(x => x.status === 'ok').length;
+      const warnCount = board.filter(x => x.status === 'warn').length;
+      const score = Math.round(((okCount + warnCount * 0.6) / board.length) * 100);
+      pillars.push({ label: spText('Papiers & Entretien', 'Papers & Service', 'الوثائق والصيانة'), score, detail: `${okCount}/${board.length} OK` });
+    }
+    const st = computeSmartStations();
+    if (st && Number.isFinite(st.delta)) {
+      const score = st.delta <= 0 ? Math.min(100, Math.round(90 + Math.abs(st.delta) * 15)) : Math.max(50, Math.round(85 - st.delta * 15));
+      pillars.push({ label: spText('Prix carburant', 'Fuel price', 'ثمن المازوط'), score, detail: `${st.delta <= 0 ? '' : '+'}${n(st.delta, 2)} DH/L` });
+    }
+  }
+  if (pillars.length < 2) return null;
+  const total = Math.round(pillars.reduce((s, p) => s + p.score, 0) / pillars.length);
+  return { total, pillars };
+}
+
+function buildMiniSparklineSvg(daily) {
+  if (!daily || daily.length < 2) return '';
+  const w = 128, h = 36, pad = 4;
+  const max = Math.max(1, ...daily.map(x => x.km));
+  const pts = daily.map((x, i) => {
+    const px = pad + (i / (daily.length - 1)) * (w - pad * 2);
+    const py = h - pad - (x.km / max) * (h - pad * 2);
+    return [Math.round(px * 10) / 10, Math.round(py * 10) / 10];
+  });
+  const line = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+  const area = `${line} L${pts[pts.length - 1][0]} ${h - pad} L${pts[0][0]} ${h - pad} Z`;
+  return `
+    <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="sparkline-svg" aria-hidden="true">
+      <path d="${area}" fill="rgba(16,185,129,.2)"/>
+      <path d="${line}" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3" fill="#10b981"/>
+    </svg>
+  `;
+}
+
+function openEcoScoreModal() {
+  const eco = computeRealEcoScore(data);
+  if (!eco) return;
+  $('form').dataset.mode = 'ecoScore';
+  $('formtitle').textContent = `🏆 Eco-Score AutoCarnet · ${eco.total}/100`;
+  $('form').innerHTML = `
+    <p class="muted">${spText('Score calculé uniquement à partir de vos vraies données enregistrées (aucune estimation inventée).', 'Score calculated strictly from your real recorded data (zero invented numbers).', 'نقطة محسوبة 100% من بياناتك الحقيقية المسجّلة فالتطبيق بلا أي تخمين.')}</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin:12px 0">
+      ${eco.pillars.map(p => `
+        <div class="sub-box">
+          <div class="row"><b>${esc(p.label)}</b><b class="val-green">${p.score}/100</b></div>
+          <div class="progress" style="margin:6px 0 4px"><i class="cap-fill ok" style="width:${p.score}%"></i></div>
+          <small class="muted">${esc(p.detail)}</small>
+        </div>
+      `).join('')}
+    </div>
+    <button type="button" class="secondary" onclick="closeForm()">${spText('Fermer', 'Close', 'إغلاق')}</button>
+  `;
+  $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+function renderWeeklyCockpitCard() {
+  if (getOdometerAnchors(data).length < 2) return '';
+  const wk = weekBoundsISO(0), prevWk = weekBoundsISO(-1);
+  const curRes = estimateKmRange(data, wk.start, wk.end);
+  const prevRes = estimateKmRange(data, prevWk.start, prevWk.end);
+  const last7 = computeDailyKmBreakdown(data, shiftIsoDays(L.day(), -6), L.day());
+  const eco = computeRealEcoScore(data);
+  const prevDaily = prevRes.days > 0 ? prevRes.dailyAvg : 0;
+  const deltaPct = prevDaily > 0 ? Math.round(((curRes.dailyAvg - prevDaily) / prevDaily) * 100) : null;
+  const deltaBadge = deltaPct !== null
+    ? `<span class="road-check-badge ${deltaPct <= 5 ? 'ok' : 'warn'}">${deltaPct <= 0 ? '▼' : '▲'} ${deltaPct > 0 ? '+' : ''}${deltaPct}% vs S-1</span>`
+    : '';
+  return `
+    <div class="cockpit-week-card">
+      <div class="row" style="margin-bottom:6px;gap:6px">
+        <button type="button" class="link" style="padding:0;font-weight:700;font-size:12.5px" onclick="openSmartKmModal()">🗓️ ${spText('Cette semaine', 'This week', 'هاد الأسبوع')} · ${spText('Voir détail', 'Details', 'التفصيل')} →</button>
+        ${eco ? `<button type="button" class="eco-pill-btn" onclick="openEcoScoreModal()">🏆 ${eco.total}/100</button>` : ''}
+      </div>
+      <div class="row" style="align-items:center;gap:10px" onclick="openSmartKmModal()">
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:22px;letter-spacing:-.5px">${curRes.precision === 'exact' ? '' : '≈ '}${n(curRes.estimatedKm)} km</strong>
+            ${deltaBadge}
+          </div>
+          <small class="muted" style="display:block;margin-top:2px">${n(curRes.dailyAvg, 0)} km/j · ${spText('carburant', 'fuel', 'مازوط')} ≈ <b>${money(curRes.estFuelCost)}</b></small>
+          ${prevRes.estimatedKm > 0 ? `<small class="muted" style="display:block">S-1 : ${n(prevRes.estimatedKm)} km (${n(prevRes.dailyAvg, 0)} km/j)</small>` : ''}
+        </div>
+        ${buildMiniSparklineSvg(last7)}
+      </div>
     </div>
   `;
 }

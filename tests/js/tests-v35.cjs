@@ -194,4 +194,15 @@ assert.ok(astRange.facts.some(f => f.value.includes('120')));
 const dailySeries = computeDailyKmBreakdown(kmData, '2026-11-02', '2026-11-06');
 assert.equal(dailySeries.length, 5);
 assert.equal(dailySeries.every(d => d.km === 30), true);
-console.log('Morocco, Dashboard KM Tracker, v3.14–v3.19.1 tests passed (TCO, Provision, Stations, Smart Km & Daily Breakdown)!');
+
+// 10. Tests v3.20 (Virtual Fuel Gauge, Learned Commutes & Real Eco-Score)
+kmData.entries.push({ id: 'f-full-2', type: 'fuel', date: '2026-11-12', km: 61780, hasKm: true, cost: 800, liters: 50, full: true, note: 'Afriquia' });
+kmData.commutes = [{ id: 'cm-1', title: 'Travail A/R', km: 24, icon: '🏢' }];
+assert.equal(L.valid(kmData), true);
+const gauge = computeVirtualFuelGauge(kmData);
+assert.ok(gauge && gauge.pct === 100 && gauge.cons === 5); // 50L / 1000km = 5.0 L/100
+assert.equal(getEffectiveCommutes(kmData)[0].km, 24);
+global.data = kmData;
+const eco = computeRealEcoScore(kmData);
+assert.ok(eco && eco.total >= 70 && eco.pillars.length >= 2);
+console.log('Morocco, Dashboard KM Tracker, v3.14–v3.20 tests passed (Cockpit Gauge, Sparkline, Eco-Score, Commutes)!');

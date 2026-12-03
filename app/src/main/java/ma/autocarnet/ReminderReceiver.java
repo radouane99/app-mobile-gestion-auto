@@ -65,25 +65,45 @@ public class ReminderReceiver extends BroadcastReceiver {
   }
   private static void checkOdometerReminder(Context c, JSONObject data, JSONObject vehicle, JSONArray entries) {
     final int notificationId = 352;
-    if (!data.optBoolean("drivingReminder", false)) {
+    boolean explicitDriving = data.optBoolean("drivingReminder", false);
+    boolean smartNudge = data.optBoolean("odometerNudge", true);
+    if (!explicitDriving && !smartNudge) {
       c.getSystemService(NotificationManager.class).cancel(notificationId);
       return;
     }
     LocalDate today = LocalDate.now();
     String latest = vehicle.optInt("baselineKm", 0) > 0 ? vehicle.optString("baselineDate") : "";
+    int latestKm = vehicle.optInt("baselineKm", 0);
+    int readingCount = latestKm > 0 ? 1 : 0;
     for (int i = 0; i < entries.length(); i++) {
       JSONObject entry = entries.optJSONObject(i);
       if (entry == null || !entry.optBoolean("hasKm", true) || entry.isNull("km")) continue;
+      int ekm = entry.optInt("km", 0);
+      if (ekm <= 0) continue;
+      readingCount++;
       String day = entry.optString("date");
-      if (day.compareTo(latest) > 0) latest = day;
+      if (day.compareTo(latest) > 0 || (day.equals(latest) && ekm > latestKm)) {
+        latest = day;
+        latestKm = ekm;
+      }
     }
+    if (!explicitDriving && readingCount < 2) return;
+    int thresholdDays = explicitDriving ? 2 : 3;
     String lastNotice = prefs(c).getString("odometer-last-notice", "");
     String reference = latest.compareTo(lastNotice) > 0 ? latest : lastNotice;
-    if (!reference.isEmpty() && ChronoUnit.DAYS.between(LocalDate.parse(reference), today) < 2) {
+    if (!reference.isEmpty() && ChronoUnit.DAYS.between(LocalDate.parse(reference), today) < thresholdDays) {
       if (latest.equals(today.toString())) c.getSystemService(NotificationManager.class).cancel(notificationId);
       return;
     }
-    notify(c, notificationId, "AutoCarnet · Compteur", "Relevez le compteur pour compléter votre calendrier de conduite.");
+    long daysAgo = latest.isEmpty() ? thresholdDays : Math.max(1, ChronoUnit.DAYS.between(LocalDate.parse(latest), today));
+    String lang = c.getSharedPreferences("ui-language", 0).getString("value", "fr");
+    String title = lang.equals("ar") ? "AutoCarnet · تذكير العداد" : lang.equals("en") ? "AutoCarnet · Odometer" : "AutoCarnet · Compteur";
+    String msg = lang.equals("ar")
+      ? ("دازو " + daysAgo + " أيام بلا قراءة عداد (آخر قراءة: " + latestKm + " km) — دخل الرقم فـ 3 ثواني!")
+      : lang.equals("en")
+        ? ("Last odometer reading was " + daysAgo + " days ago (" + latestKm + " km) — 3 sec to stay up to date!")
+        : ("Dernier relevé il y a " + daysAgo + " jours (" + latestKm + " km) — 3 sec pour rester à jour !");
+    notify(c, notificationId, title, msg);
     prefs(c).edit().putString("odometer-last-notice", today.toString()).apply();
   }
 
