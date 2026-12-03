@@ -40,6 +40,7 @@ final class Store {
     JSONArray parts=d.optJSONArray("parts");if(parts!=null)for(int i=0;i<parts.length();i++){JSONArray a=parts.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     JSONArray pocket=d.optJSONArray("pocket");if(pocket!=null)for(int i=0;i<pocket.length();i++){JSONArray a=pocket.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++)ids.add(a.getJSONObject(j).getString("id"));}
     for(String key:new String[]{"roadCases","conditionSessions"}){JSONArray records=d.optJSONArray(key);if(records!=null)for(int i=0;i<records.length();i++){JSONArray a=records.getJSONObject(i).optJSONArray("photos");if(a!=null)for(int k=0;k<a.length();k++)ids.add(a.getJSONObject(k).getString("id"));}}
+    JSONObject accidentDraft=d.optJSONObject("accidentDraft");if(accidentDraft!=null){JSONArray a=accidentDraft.optJSONArray("photos");if(a!=null)for(int i=0;i<a.length();i++)ids.add(a.getJSONObject(i).getString("id"));}
     return ids;
   }
   static byte[] read(InputStream in, int max) throws IOException { ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>max)throw new IOException("Fichier trop volumineux");out.write(b,0,n);}return out.toByteArray(); }

@@ -80,3 +80,5 @@ html[data-theme=dark] .val-red{color:#ff8585}
 html[data-theme=dark] .easy-secondary button.pill-flash{background:#153c30;color:#b8f2dc;border-color:#266954}
 html[data-theme=dark] .easy-secondary button.pill-police{background:#122d3d;color:#bae3f7;border-color:#285a75}
 html[data-theme=dark] .easy-secondary button.pill-accident{background:#3d1717;color:#f9c0c0;border-color:#6e2a2a}
+html[data-theme=dark] .road-lock-banner{background:#3e3320;color:#f5d491;border-color:#78613c}
+html[data-theme=dark] .road-check-cta{background:#122d3d;border-color:#387898}

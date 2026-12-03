@@ -6,21 +6,23 @@ function featureDefinitions(){return [
 ['shield',easyWords('Mode Contrôle Routier','Police & Gendarmerie Check','وضع فحص الشرطة والدرك'),easyWords('Papiers plein écran avec verrouillage temporaire','Full-screen documents with screen lock','الوثائق فالشاشة كاملة مع قفل مؤقت'),"navigate('roadCheck')",'barrage police gendarmerie controle routier papiers شرطة درك مراقبة'],
 ['shield',easyWords('Constat & Accident','Accident & Claim Helper','معاينة الحادثة والتأمين'),easyWords('Checklist photos pas-à-pas et partage WhatsApp','Step-by-step photo checklist and WhatsApp share','قائمة صور الحادثة خطوة بخطوة وواتساب'),"navigate('accidentReport')",'constat accident assurance degats whatsapp حادثة معاينة تأمين'],
 ['document',easyWords('Amendes & Points NARSA','Morocco Traffic Fines','المخالفات والنقط بالمغرب'),easyWords('Tarifs 1re/2e/3e classe, réduction 24h et permis à points','Fine classes, 24h discount and driving license points','غرامات الدرجة 1 و2 و3 والتخفيض الفوري ونقط الرخصة'),"navigate('trafficFines')",'amende infraction points narsa radar police غرامة مخالفة نقط رادار'],
-['tires',easyWords('Pression Pneus & Huile','Tire Pressure & Oil Specs','ضغط العجلات والزيت'),easyWords('Valeurs constructeur Dacia Logan 1.5 dCi à froid','Dacia Logan 1.5 dCi factory specs','معايير داسيا لوغان 1.5 dCi'),"renderQuickSpecs()",'pression pneu bar huile rn0720 batterie ضغط عجلات زيت بطارية'],
+['tires',easyWords('Fiche Technique (Pneus & Huile)','Vehicle Specs (Tires & Oil)','البطاقة التقنية (العجلات والزيت)'),easyWords('Valeurs personnalisables : pression, huile, batterie et ampoules','Editable specs: tire pressure, oil, battery & bulbs','مقاييس قابلة للتعديل: الضغط، الزيت، البطارية والمصابيح'),"renderQuickSpecs()",'pression pneu bar huile batterie ampoule ضغط عجلات زيت بطارية'],
+['wallet',easyWords('Pass Jawaz (Autoroute ADM)','Jawaz Highway Pass','بطاقة جواز (الطريق السيار)'),easyWords('Suivi du solde, recharges et passages péage','Balance tracker, top-ups and toll history','تتبع الرصيد والتعبئات ومصاريف الطريق السيار'),"navigate('jawaz')",'jawaz autoroute adm peage solde recharge جواز طريق سيار بيياج'],
+['check',easyWords('Checklist Visite Technique','Inspection Checklist','تحضير الفحص التقني'),easyWords('12 points essentiels à vérifier avant le centre','12 essential checks before going to inspection','12 نقطة أساسية للتأكد منها قبل مركز الفحص'),"navigate('visiteCheck')",'visite technique controle cqp dekra checklist فحص تقني'],
 ['plus',easyWords('Widget écran d’accueil','Home screen widget','Widget شاشة الهاتف'),easyWords('Compteur, carburant et saisie rapide','Odometer, fuel and quick entry','العداد والمازوط وتسجيل سريع'),"navigate('widgetSetup')",'widget raccourci home شاشة اختصار'],
 ['shield',easyWords('Dossiers & état photo','Cases & condition photos','الملفات وصور الحالة'),easyWords('Contraventions, accidents, dépannage et photos avant / après','Fines, accidents, towing and before / after photos','المخالفات، الحوادث، ديپاناج وصور قبل ومن بعد'),"navigate('road')",'contravention accident dommage constat sinistre amende dépannage remorquage état photo قبل حادثة مخالفة ضرر'],
 ['calendar','Revoir mon mois','Compteur et dépenses à vérifier',"month=closingMonth();navigate('closing')",'cloture bilan fin mois review closing إغلاق شهر مراجعة'],
-['fuel','Ajouter du carburant','Montant, litres et compteur',"openForm('fuel')",'mazout gasoil diesel essence fuel مازوط وقود'],
+
 ['camera','Commencer par une photo','Pompe ou facture, puis vérification','photoEntryChooser()','camera scan ocr photo facture صور فاتورة'],
 ['plus','Enregistrer en une phrase','Préparer puis confirmer','openQuickEntry()','phrase darija quick كتابة جملة'],
-['wash','Ajouter un lavage','Le prix payé, simplement',"openForm('wash')",'wash nettoyage غسيل lavage'],
-['reading','Mettre à jour le compteur','Recopier le kilométrage réel',"openForm('reading')",'odometer compteur km عداد كيلومتر'],
+
+
 ['car','Parking & position','Retrouver la voiture et noter les frais',"navigate('parking')",'parking maps gps whatsapp ركن موقع موقف'],
 ['camera','Mes justificatifs','Voir et agrandir les photos',"navigate('proofs')",'preuves photos facture receipts صور فواتير'],
 ['spark','Poser une question','Le carnet retrouve vos informations',"navigate('assistant')",'assistant aide information question مساعد سؤال']]],
 ['Entretiens & documents',[
 ['repair',easyWords('Fiche garage','Garage visit sheet','ورقة الكاراج'),easyWords('Préparer la vidange','Prepare an oil change','وجد الفيدانج'),"navigate('garageSheet')",'garage fiche parts oil ورقة الكاراج فيدانج'],['document','My Pocket','Copies de mes papiers · photos et PDF',"navigate('pocket')",'permis carte grise assurance vignette visite wallet وثائق رخصة'],
-['oil','Enregistrer une vidange','Produits, main-d’œuvre et prochain rappel',"openForm('oil')",'huile oil change vidange زيت فيدانج'],
+
 ['repair','Mes entretiens','Historique et intervalles',"navigate('maintenance')",'maintenance entretien rappel service صيانة'],
 ['tires','Mes pneus','Avant, arrière et montages',"garageTab='tires';navigate('garage')",'pneu tyre tire roue إطار عجل'],
 ['document','Mes documents','Assurance, vignette et visite technique',"navigate('documents')",'assurance vignette insurance inspection visite تأمين ضريبة فحص'],

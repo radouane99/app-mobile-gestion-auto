@@ -22,6 +22,30 @@ function deriveRenaultCode(precode) {
 }
 
 let vaultCodeHidden = true;
+window.roadCheckLocked = false;
+
+function getVault() {
+  const fromData = (typeof data !== 'undefined' && data.vault) ? data.vault : null;
+  let radio = fromData?.radioCode ?? '';
+  let key = fromData?.keyCode ?? '';
+  if (!radio) { try { radio = localStorage.getItem('autocarnet-vault-radio') || ''; } catch (e) {} }
+  if (!key) { try { key = localStorage.getItem('autocarnet-vault-key') || ''; } catch (e) {} }
+  return { radioCode: String(radio).slice(0, 40), keyCode: String(key).slice(0, 60) };
+}
+
+function persistVault(radio, key) {
+  const cleanRadio = String(radio || '').trim().slice(0, 40);
+  const cleanKey = String(key || '').trim().slice(0, 60);
+  try {
+    localStorage.setItem('autocarnet-vault-radio', cleanRadio);
+    localStorage.setItem('autocarnet-vault-key', cleanKey);
+  } catch (e) {}
+  if (typeof data !== 'undefined' && typeof save === 'function') {
+    const prev = data.vault;
+    data.vault = { radioCode: cleanRadio, keyCode: cleanKey };
+    if (!L.valid(data) || !save()) data.vault = prev;
+  }
+}
 
 function toggleVaultVisibility() {
   vaultCodeHidden = !vaultCodeHidden;
@@ -29,7 +53,7 @@ function toggleVaultVisibility() {
 }
 
 function copyRadioCode() {
-  const code = localStorage.getItem('autocarnet-vault-radio') || '';
+  const code = getVault().radioCode;
   if (!code) {
     toast(pt('Aucun code radio enregistré.', 'No radio code saved.', 'لا يوجد كود مسجل.'));
     return;
@@ -43,9 +67,16 @@ function copyRadioCode() {
 function saveVaultCodes() {
   const radio = ($('vaultRadioInput')?.value || '').trim();
   const key = ($('vaultKeyInput')?.value || '').trim();
-  localStorage.setItem('autocarnet-vault-radio', radio);
-  localStorage.setItem('autocarnet-vault-key', key);
-  toast(pt('Codes enregistrés avec succès.', 'Codes saved securely.', 'تم حفظ الرموز بأمان.'));
+  persistVault(radio, key);
+  toast(pt('Codes enregistrés (inclus dans la sauvegarde ZIP).', 'Codes saved securely (included in ZIP backup).', 'تم حفظ الرموز بأمان (مشمولة في النسخة الاحتياطية).'));
+  renderPocket();
+}
+
+function applyCalculatedRadio(res) {
+  const current = getVault();
+  if ($('vaultRadioInput')) $('vaultRadioInput').value = res;
+  persistVault(res, current.keyCode);
+  toast(pt('Code ' + res + ' enregistré !', 'Code ' + res + ' saved!', 'تم حفظ الكود ' + res + '!'));
   renderPocket();
 }
 
@@ -64,7 +95,7 @@ function calculateAndApplyPrecode() {
           <span>${pt('Code PIN Radio calculé :', 'Calculated Radio PIN:', 'كود الراديو المحسوب:')}</span>
           <b class="val-green" style="font-size:22px;letter-spacing:3px">${res}</b>
         </div>
-        <button type="button" class="primary" style="margin-top:10px;width:100%" onclick="if($('vaultRadioInput'))$('vaultRadioInput').value='${res}';localStorage.setItem('autocarnet-vault-radio','${res}');toast(pt('Code ${res} enregistré !','Code ${res} saved!','تم حفظ الكود ${res}!'));renderPocket();">${pt('💾 Enregistrer dans mon coffre-fort', 'Save to vault', 'حفظ في خزانتي')}</button>
+        <button type="button" class="primary" style="margin-top:10px;width:100%" onclick="applyCalculatedRadio('${res}')">${pt('Enregistrer dans mon coffre-fort', 'Save to vault', 'حفظ في خزانتي')}</button>
       </div>`;
   }
 }
@@ -78,13 +109,14 @@ function renderPocket(){
   if(page!=='pocket')return;
   $('add').style.display='none';
 
-  const radioSaved = localStorage.getItem('autocarnet-vault-radio') || '';
-  const keySaved = localStorage.getItem('autocarnet-vault-key') || '';
+  const vault = getVault();
+  const radioSaved = vault.radioCode;
+  const keySaved = vault.keyCode;
 
   $('main').innerHTML=`
     <h1>My Pocket</h1>
-    <button class="primary" style="background:#0e2a38;border:2px solid #28748c;margin-bottom:16px;width:100%" onclick="navigate('roadCheck')">
-      👮 ${pt('Mode Contrôle Routier · Papiers express', 'Police check mode · Express docs', 'فحص الشرطة والدرك · إظهار الوثائق فورا')}
+    <button class="primary road-check-cta" onclick="navigate('roadCheck')">
+      ${uiIcon('shield')} ${pt('Mode Contrôle Routier · Papiers express', 'Police check mode · Express docs', 'فحص الشرطة والدرك · إظهار الوثائق فورا')}
     </button>
     <p class="muted">${pt('Vos copies personnelles, disponibles hors ligne. Photos recto/verso et PDF originaux (20 Mo maximum).','Your personal offline copies. Front/back photos and original PDFs (maximum 20 MB).','نسخك الشخصية متاحة بلا إنترنت. صور الوجه والظهر وملفات PDF الأصلية (20 ميغا كحد أقصى).')}</p>
     
@@ -106,17 +138,17 @@ function renderPocket(){
         <h2>📻 ${pt('Coffre-Fort Sécurisé · Code Radio & Clé', 'Security Vault · Radio Code & Key', 'الخزانة الآمنة · كود الراديو والمفتاح')}</h2>
         <button type="button" class="link" onclick="toggleVaultVisibility()">${vaultCodeHidden ? '👁️ ' + pt('Afficher', 'Show', 'إظهار') : '🔒 ' + pt('Masquer', 'Hide', 'إخفاء')}</button>
       </div>
-      <p class="muted">${pt('Gardez le code de déverrouillage autoradio et le code clé de votre Dacia sous la main en cas de débranchement de la batterie.', 'Keep your Dacia unlock radio code and key code handy.', 'احتفظ بكود الراديو والمفتاح لداسيا دايما معاك إلا تبلات البرية.')}</p>
+      <p class="muted">${pt('Gardez le code de déverrouillage autoradio et le code clé de votre véhicule sous la main en cas de débranchement de la batterie.', 'Keep your vehicle unlock radio code and key code handy.', 'احتفظ بكود الراديو والمفتاح ديما معاك إلا تبدلات البطارية.')}</p>
       
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0">
         <div class="sub-box">
           <small class="muted">${pt('Code PIN Radio', 'Radio PIN Code', 'كود الراديو')}</small>
-          <div style="font-size:18px;font-weight:700;letter-spacing:2px;margin:4px 0">${vaultCodeHidden ? '••••' : (radioSaved || '—')}</div>
-          ${radioSaved ? `<button type="button" class="link" style="font-size:11px" onclick="copyRadioCode()">📋 ${pt('Copier', 'Copy', 'نسخ')}</button>` : ''}
+          <div style="font-size:18px;font-weight:700;letter-spacing:2px;margin:4px 0">${vaultCodeHidden ? '••••' : (esc(radioSaved) || '—')}</div>
+          ${radioSaved ? `<button type="button" class="link" style="font-size:11px" onclick="copyRadioCode()">${pt('Copier', 'Copy', 'نسخ')}</button>` : ''}
         </div>
         <div class="sub-box">
           <small class="muted">${pt('N° Clé / Transpondeur', 'Key code', 'رقم المفتاح')}</small>
-          <div style="font-size:18px;font-weight:700;letter-spacing:1px;margin:4px 0">${vaultCodeHidden ? '••••••••' : (keySaved || '—')}</div>
+          <div style="font-size:18px;font-weight:700;letter-spacing:1px;margin:4px 0">${vaultCodeHidden ? '••••••••' : (esc(keySaved) || '—')}</div>
         </div>
       </div>
 
@@ -253,14 +285,35 @@ window.receivePhoto=function(id,kind,session){
   return true;
 };
 
-// Mode Contrôle Routier / Barrage Police & Gendarmerie
+// Mode Contrôle Routier / Barrage Police & Gendarmerie (avec verrouillage temporaire d'écran)
+function toggleRoadCheckLock(lock) {
+  if (!lock && window.roadCheckLocked) {
+    if (!confirm(pt('Quitter le mode verrouillé et revenir à votre carnet ?', 'Exit locked screen and return to your logbook?', 'الخروج من الوضع المقفل والرجوع إلى التطبيق؟'))) return;
+  }
+  window.roadCheckLocked = !!lock;
+  document.body.classList.toggle('road-locked', window.roadCheckLocked);
+  renderRoadCheck();
+  if (window.roadCheckLocked) {
+    toast(pt('Écran verrouillé sur les documents uniquement.', 'Screen locked to vehicle documents only.', 'تم قفل الشاشة على الوثائق فقط.'));
+  }
+}
+
 function renderRoadCheck() {
-  if (page !== 'roadCheck') return;
+  if (page !== 'roadCheck') {
+    if (window.roadCheckLocked) {
+      window.roadCheckLocked = false;
+      document.body.classList.remove('road-locked');
+    }
+    return;
+  }
   $('add').style.display = 'none';
+  document.body.classList.toggle('road-locked', !!window.roadCheckLocked);
+  const locked = !!window.roadCheckLocked;
   const docs = ['license', 'registration', 'insurance', 'tax', 'inspection'];
 
   function docStatus(type) {
-    const list = (data.entries || []).filter(e => e.type === type).sort((a, b) => (a.coverageStart || a.date).localeCompare(b.coverageStart || b.date));
+    const entryType = type === 'tax' ? 'vignette' : type;
+    const list = (data.entries || []).filter(e => e.type === entryType).sort((a, b) => (a.coverageStart || a.date).localeCompare(b.coverageStart || b.date));
     const last = list.at(-1);
     if (!last || !last.coverageEnd) return { badge: 'missing', label: pt('Validité à compléter', 'Validity to complete', 'أدخل تاريخ الصلاحية') };
     const days = L.days(L.day(), last.coverageEnd) - 1;
@@ -279,32 +332,38 @@ function renderRoadCheck() {
         <h3>${uiIcon('document')} ${pocketTitle(id)}</h3>
         ${st ? `<span class="road-check-badge ${st.badge}">${st.label}</span>` : (count > 0 ? `<span class="road-check-badge ok">${count} ${pt('fichier(s)', 'file(s)', 'ملفات')}</span>` : `<span class="road-check-badge missing">${pt('Non ajouté', 'Not added', 'غير مضافة')}</span>`)}
       </div>
-      ${count === 0 ? `<p class="muted">${pt('Aucun fichier scanné pour ce document.', 'No file scanned for this document.', 'لا توجد نسخة مسجلة لهذه الوثيقة.')} <button class="link" onclick="editPocket('${id}')">${pt('Ajouter maintenant', 'Add now', 'أضف الآن')}</button></p>` : `
+      ${count === 0 ? `<p class="muted">${pt('Aucun fichier scanné pour ce document.', 'No file scanned for this document.', 'لا توجد نسخة مسجلة لهذه الوثيقة.')}${locked ? '' : ` <button class="link" onclick="editPocket('${id}')">${pt('Ajouter maintenant', 'Add now', 'أضف الآن')}</button>`}</p>` : `
       <div class="road-check-preview">
         ${(p.photos || []).map((photo, idx) => photo.id.endsWith('.pdf') ?
           `<button class="road-check-pdf-btn" onclick="viewPocketFile('${id}',${idx})">${uiIcon('document')} PDF ${idx + 1}<span>${pt('Ouvrir', 'Open', 'فتح')}</span></button>` :
           `<img class="road-check-thumb" src="https://app.local/photos/${photo.id}" alt="${pocketTitle(id)} ${idx + 1}" onclick="viewPocketFile('${id}',${idx})">`
         ).join('')}
       </div>`}
-      ${p?.note ? `<p class="muted" style="margin-top:6px;font-size:11px"><b>Note:</b> ${esc(p.note)}</p>` : ''}
+      ${p?.note && !locked ? `<p class="muted" style="margin-top:6px;font-size:11px"><b>Note:</b> ${esc(p.note)}</p>` : ''}
     </article>`;
   }).join('');
 
   $('main').innerHTML = `
     <div class="road-check-hero">
-      <h2>👮 ${pt('Contrôle Routier · فحص المراقبة', 'Police & Gendarmerie check', 'فحص الشرطة والدرك')}</h2>
+      <h2>${uiIcon('shield')} ${pt('Contrôle Routier · فحص المراقبة', 'Police & Gendarmerie check', 'فحص الشرطة والدرك')}</h2>
       <p>${pt('Présentez vos documents en un coup d’œil. Touchez une photo pour l’agrandir en haute définition.', 'Show all vehicle documents at a glance. Tap any photo to zoom in full size.', 'اعرض وثائق السيارة بسرعة في نقط المراقبة. اضغط على أي وثيقة لتكبيرها.')}</p>
+      ${locked
+        ? `<button type="button" class="road-lock-btn locked" onclick="toggleRoadCheckLock(false)">${pt('🔓 Déverrouiller et revenir au carnet', 'Unlock & exit check mode', 'فك القفل والرجوع للتطبيق')}</button>`
+        : `<button type="button" class="road-lock-btn" onclick="toggleRoadCheckLock(true)">${pt('🔒 Verrouiller cet écran (Confidentialité)', 'Lock screen to documents only', 'قفل الشاشة على الوثائق فقط (حماية الخصوصية)')}</button>`
+      }
     </div>
+    ${locked ? `<div class="road-lock-banner">${pt('Mode confidentialité actif : vos dépenses, notes et réglages sont masqués.', 'Privacy lock active: expenses, notes, and settings are hidden.', 'وضع الخصوصية مفعل: المصاريف والملاحظات والإعدادات مخفية.')}</div>` : `
     <div style="display:flex;gap:10px;margin-bottom:14px">
-      <button class="primary" style="flex:1;background:#0e684f" onclick="navigate('pocket')">← ${pt('Retour à My Pocket', 'Back to My Pocket', 'الرجوع إلى وثائقي')}</button>
-      <button class="secondary" onclick="navigate('home')">⌂ ${pt('Accueil', 'Home', 'الرئيسية')}</button>
+      <button class="primary" style="flex:1" onclick="navigate('pocket')">← ${pt('Retour à My Pocket', 'Back to My Pocket', 'الرجوع إلى وثائقي')}</button>
+      <button class="secondary" style="width:auto;margin-top:0;padding:0 16px" onclick="navigate('home')">${uiIcon('home')}</button>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
-      <button type="button" class="secondary" onclick="navigate('trafficFines')">⚖️ ${pt('Guide Amendes & Points', 'Traffic Fines & Points', 'دليل الغرامات والنقاط')}</button>
-      <button type="button" class="secondary" onclick="renderQuickSpecs()">🛞 ${pt('Pression & Entretien', 'Tire Pressure & Specs', 'ضغط العجلات والصيانة')}</button>
+      <button type="button" class="secondary" style="margin-top:0" onclick="navigate('trafficFines')">${uiIcon('document')} ${pt('Amendes & Points', 'Traffic Fines', 'الغرامات والنقاط')}</button>
+      <button type="button" class="secondary" style="margin-top:0" onclick="renderQuickSpecs()">${uiIcon('tires')} ${pt('Fiche Technique', 'Vehicle Specs', 'البطاقة التقنية')}</button>
     </div>
     ${typeof renderVignetteCard === 'function' ? renderVignetteCard() : ''}
+    `}
     ${items}
-    <button class="secondary" style="width:100%;margin-top:10px" onclick="navigate('pocket')">← ${pt('Retour à My Pocket', 'Back to My Pocket', 'الرجوع إلى وثائقي')}</button>
+    ${locked ? '' : `<button class="secondary" style="width:100%;margin-top:10px" onclick="navigate('pocket')">← ${pt('Retour à My Pocket', 'Back to My Pocket', 'الرجوع إلى وثائقي')}</button>`}
   `;
 }

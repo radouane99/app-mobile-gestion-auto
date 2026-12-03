@@ -1,16 +1,16 @@
-// Mode Constat Amiable & Accidents
-let accidentDraft = {
-  photos: [],
-  otherPlate: '',
-  otherInsurance: '',
-  otherDriver: '',
-  note: ''
-};
-
-try {
-  const saved = localStorage.getItem('autocarnet-accident-draft');
-  if (saved) accidentDraft = Object.assign(accidentDraft, JSON.parse(saved));
-} catch (e) {}
+// Mode Constat Amiable & Accidents (stocké dans data.accidentDraft pour inclusion dans les sauvegardes ZIP)
+function getAccidentDraft() {
+  if (typeof data !== 'undefined' && data.accidentDraft && typeof data.accidentDraft === 'object') {
+    return Object.assign({ photos: [], otherPlate: '', otherInsurance: '', otherDriver: '', note: '' }, data.accidentDraft);
+  }
+  const draft = { photos: [], otherPlate: '', otherInsurance: '', otherDriver: '', note: '' };
+  try {
+    const saved = localStorage.getItem('autocarnet-accident-draft');
+    if (saved) Object.assign(draft, JSON.parse(saved));
+  } catch (e) {}
+  return draft;
+}
+let accidentDraft = getAccidentDraft();
 
 function accidentText(fr, en, ar) {
   return appLanguage === 'ar' ? ar : appLanguage === 'en' ? en : fr;
@@ -20,10 +20,22 @@ function persistAccidentDraft() {
   try {
     localStorage.setItem('autocarnet-accident-draft', JSON.stringify(accidentDraft));
   } catch (e) {}
+  if (typeof data !== 'undefined' && typeof save === 'function') {
+    const prev = data.accidentDraft;
+    data.accidentDraft = {
+      photos: (accidentDraft.photos || []).filter(p => p && /^[a-f0-9]{64}\.jpg$/.test(p.id)).slice(0, 20),
+      otherPlate: String(accidentDraft.otherPlate || '').slice(0, 60),
+      otherInsurance: String(accidentDraft.otherInsurance || '').slice(0, 120),
+      otherDriver: String(accidentDraft.otherDriver || '').slice(0, 120),
+      note: String(accidentDraft.note || '').slice(0, 1500)
+    };
+    if (!L.valid(data) || !save()) data.accidentDraft = prev;
+  }
 }
 
 function renderAccidentReport() {
   if (page !== 'accidentReport') return;
+  accidentDraft = getAccidentDraft();
   $('add').style.display = 'none';
 
   const steps = [
@@ -137,7 +149,7 @@ function shareAccidentWhatsApp() {
   const lines = [
     '🚨 *AutoCarnet · Dossier Constat / Accident*',
     '📅 *Date* : ' + L.day(),
-    '🚗 *Mon véhicule* : ' + (data.vehicle?.name || 'Dacia Logan') + ' (' + (data.vehicle?.plate || '—') + ')',
+    '🚗 *Mon véhicule* : ' + (data.vehicle?.name || 'Mon véhicule') + ' (' + (data.vehicle?.plate || '—') + ')',
     '------------------------',
     '🚘 *Véhicule adverse* : ' + (d.otherPlate || 'Non précisé'),
     '📋 *Assurance adverse* : ' + (d.otherInsurance || 'Non précisée'),

@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
 
   private void deliverPhoto(){if(!authorized()||!pageReady)return;android.content.SharedPreferences prefs=getSharedPreferences("pending",0);String id=prefs.getString("photo",null);if(id==null)return;String kind=prefs.getString("kind","autre"),session=prefs.getString("session","");web.evaluateJavascript("window.receivePhoto ? window.receivePhoto("+JSONObject.quote(id)+","+JSONObject.quote(kind)+","+JSONObject.quote(session)+") : false",result->{if("true".equals(result)&&id.equals(prefs.getString("photo",null)))prefs.edit().remove("photo").remove("kind").remove("session").apply();});}
 
-  @Override public void onBackPressed(){if(!authorized()){finish();return;}web.evaluateJavascript("(function(){if(document.getElementById('proofViewer')&&document.getElementById('proofViewer').open){closeProofViewer();return true;}if(document.getElementById('dialog').open){closeForm();return true;}if(page!=='home'){navigate('home');return true;}return false;})()",v->{if("false".equals(v))finish();});}
+  @Override public void onBackPressed(){if(!authorized()){finish();return;}web.evaluateJavascript("(function(){if(document.getElementById('proofViewer')&&document.getElementById('proofViewer').open){closeProofViewer();return true;}if(window.roadCheckLocked){toast('Mode Contrôle Routier verrouillé : appuyez sur Déverrouiller.');return true;}if(document.getElementById('dialog').open){closeForm();return true;}if(page!=='home'){navigate('home');return true;}return false;})()",v->{if("false".equals(v))finish();});}
 
 }
 

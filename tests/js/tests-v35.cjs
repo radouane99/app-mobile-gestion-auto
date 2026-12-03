@@ -78,4 +78,16 @@ assert.equal(AL.answer(global.data, 'controle routier barrage', '2026-11').actio
 assert.equal(AL.answer(global.data, 'constat accident', '2026-11').action, 'accidentReport');
 assert.equal(AL.answer(global.data, 'amende narsa', '2026-11').action, 'trafficFines');
 assert.equal(AL.answer(global.data, 'jour record du mois', '2026-11').context.intent, 'peakKm');
-console.log('Morocco & Dashboard KM Tracker tests passed (Pre-code Radio, Vignette DGI, Peak Km Day, Assistant).');
+assert.equal(AL.answer(global.data, 'solde jawaz', '2026-11').action, 'jawaz');
+assert.equal(AL.answer(global.data, 'checklist visite technique', '2026-11').action, 'visiteCheck');
+
+// 5. Validation v3.14 (Vault, VehicleSpecs, AccidentDraft, Jawaz, VisiteCheck dans data pour Backup ZIP)
+global.data.vault = { radioCode: '4839', keyCode: 'KEY-123' };
+global.data.vehicleSpecs = { cv: 6, tireFront: '2.2 bar', tireRear: '2.2 bar', oilGrade: '5W-30' };
+global.data.accidentDraft = { photos: [{ id: 'a'.repeat(64) + '.jpg', kind: 'autre' }], otherPlate: '12345-A-15', otherInsurance: '', otherDriver: '', note: '' };
+global.data.jawaz = { tagNumber: '001234', balance: 185.5, history: [{ id: 'j1', date: '2026-11-01', type: 'recharge', amount: 200, note: 'Recharge' }] };
+global.data.visiteCheck = { date: '2026-11-01', items: { lights: true, tires: true } };
+assert.equal(L.valid(global.data), true);
+assert.equal(getVehicleSpecs().tireFront, '2.2 bar');
+assert.equal(getJawazData().balance, 185.5);
+console.log('Morocco, Dashboard KM Tracker & v3.14 tests passed (Vault, Specs, Jawaz, VisiteCheck, Assistant).');

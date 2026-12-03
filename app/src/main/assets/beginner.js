@@ -21,6 +21,8 @@ function renderBeginner(){
   if(page==='accidentReport'){if(typeof renderAccidentReport==='function')renderAccidentReport();return;}
   if(page==='roadCheck'){if(typeof renderRoadCheck==='function')renderRoadCheck();return;}
   if(page==='trafficFines'){if(typeof renderTrafficFines==='function')renderTrafficFines();return;}
+  if(page==='jawaz'){if(typeof renderJawaz==='function')renderJawaz();return;}
+  if(page==='visiteCheck'){if(typeof renderVisiteChecklist==='function')renderVisiteChecklist();return;}
 
   $('nav').innerHTML=[['home','home',easyWords('Accueil','Home','الرئيسية')],['history','history',easyWords('Mes dépenses','My expenses','مصاريفي')],['stats','stats',easyWords('Mon bilan','My report','الحصيلة')],['features','garage',easyWords('Plus','More','المزيد')]].map(([p,i,label])=>`<button class="${page===p||(p==='features'&&page==='garage')?'active':''}" onclick="navigate('${p}')">${uiIcon(i)}<span>${label}</span></button>`).join('');
 
@@ -52,16 +54,16 @@ function renderBeginner(){
       </div>
 
       <div class="quick easy-secondary" style="grid-template-columns:1fr 1fr;gap:8px">
-        <button class="pill-flash" onclick="flashCompteur()" style="padding:10px 8px;font-size:12px;font-weight:700">
-          ⚡ ${easyWords('Flash Compteur','Flash Odometer','سكانير العداد')}
+        <button class="pill-flash" onclick="flashCompteur()">
+          ${uiIcon('camera')} ${easyWords('Flash Compteur','Flash Odometer','سكانير العداد')}
         </button>
-        <button class="pill-police" onclick="navigate('roadCheck')" style="padding:10px 8px;font-size:12px;font-weight:700">
-          👮 ${easyWords('Contrôle Routier','Police check','فحص الشرطة')}
+        <button class="pill-police" onclick="navigate('roadCheck')">
+          ${uiIcon('shield')} ${easyWords('Contrôle Routier','Police check','فحص الشرطة')}
         </button>
-        <button class="pill-accident" onclick="navigate('accidentReport')" style="padding:10px 8px;font-size:12px;font-weight:700">
-          🚨 ${easyWords('Constat & Accident','Accident helper','معاينة الحادثة')}
+        <button class="pill-accident" onclick="navigate('accidentReport')">
+          ${uiIcon('incident')} ${easyWords('Constat & Accident','Accident helper','معاينة الحادثة')}
         </button>
-        <button class="secondary" onclick="navigate('pocket')" style="padding:10px 8px;font-size:12px;font-weight:700">
+        <button class="secondary" style="margin-top:0" onclick="navigate('pocket')">
           ${uiIcon('document')} ${easyWords('Mes papiers','My documents','الوثائق ديالي')}
         </button>
       </div>
@@ -73,15 +75,15 @@ function renderBeginner(){
       <button class="card easy-balance" onclick="month=L.day().slice(0,7);navigate('stats')">
         <span>${easyWords('Payé ce mois-ci','Paid this month','خلّصت هاد الشهر')} · ${selectedMonth}</span>
         <strong>${money(spent)}</strong>
-        <small>${easyWords('Voir le détail','View details','نشوف التفاصيل')} →</small>
+        <small>${easyWords('Voir le bilan & graphiques','View report & charts','نشوف الحصيلة والمبيانات')} →</small>
       </button>
 
-      <div class="quick" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-        <button class="secondary" onclick="openForm('reading')">
-          ${uiIcon('reading')} ${easyWords('Relever compteur','Update odometer','نسجّل العداد')}
+      <div class="quick" style="grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;margin-bottom:12px">
+        <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
+          ${uiIcon('wallet')} ${easyWords('Pass Jawaz','Jawaz Toll Pass','بطاقة جواز')}
         </button>
-        <button class="secondary" onclick="photoEntryChooser()">
-          ${uiIcon('camera')} ${easyWords('Saisir via photo','Add via photo','نزيد بالتصويرة')}
+        <button class="secondary" style="margin-top:0" onclick="navigate('visiteCheck')">
+          ${uiIcon('check')} ${easyWords('Visite technique','Inspection prep','تحضير الفحص')}
         </button>
       </div>
 
