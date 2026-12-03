@@ -191,4 +191,7 @@ assert.equal(getPendingRecurringBills('2026-12').some(x => x.id === 'sub-p'), tr
 const astRange = AL.answer(kmData, 'chhal dert mn 02/11 l 06/11', '2026-11');
 assert.equal(astRange.context.intent, 'smartKm');
 assert.ok(astRange.facts.some(f => f.value.includes('120')));
-console.log('Morocco, Dashboard KM Tracker, v3.14–v3.19 tests passed (TCO, Provision, Stations, Smart Km, City/Voyage)!');
+const dailySeries = computeDailyKmBreakdown(kmData, '2026-11-02', '2026-11-06');
+assert.equal(dailySeries.length, 5);
+assert.equal(dailySeries.every(d => d.km === 30), true);
+console.log('Morocco, Dashboard KM Tracker, v3.14–v3.19.1 tests passed (TCO, Provision, Stations, Smart Km & Daily Breakdown)!');

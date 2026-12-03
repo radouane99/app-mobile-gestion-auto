@@ -1871,8 +1871,35 @@ function estimateKmRange(d, startDate, endDate) {
     missingDaysAfterLast: endInfo.missingDays || 0,
     lastAnchorDate: anchors[anchors.length - 1].date,
     anchorsUsed,
-    estFuelLiters, estFuelCost
+    estFuelLiters, estFuelCost,
+    unitPrice, cons
   };
+}
+
+function computeDailyKmBreakdown(d, startDate, endDate) {
+  const src = d || data;
+  const today = L.day();
+  const anchors = getOdometerAnchors(src);
+  const effectiveEnd = endDate > today ? today : endDate;
+  if (anchors.length < 2 || effectiveEnd < startDate) return [];
+  const pace = computeMedianCityDailyKm(src);
+  const cons = L.consumption(src) || 5.5;
+  const lastFuel = (src.entries || []).filter(e => e.type === 'fuel' && e.liters > 0 && e.cost > 0).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const unitPrice = lastFuel ? (lastFuel.cost / lastFuel.liters) : getSmartFuelPrice();
+  const totalDays = Math.min(35, Math.max(1, L.days(startDate, effectiveEnd)));
+  const out = [];
+  for (let i = 0; i < totalDays; i++) {
+    const dayIso = shiftIsoDays(startDate, i);
+    const prevIso = shiftIsoDays(dayIso, -1);
+    const a = resolveKmAtDate(anchors, prevIso, 'end', pace.cityDailyKm, today);
+    const b = resolveKmAtDate(anchors, dayIso, 'end', pace.cityDailyKm, today);
+    const km = Math.max(0, Math.round(b.km - a.km));
+    const liters = Math.round((km * cons / 100) * 10) / 10;
+    const cost = Math.round(liters * unitPrice);
+    const mode = b.precision === 'estimated' ? 'estimated' : (a.precision === 'exact' && b.precision === 'exact' ? 'exact' : 'interpolated');
+    out.push({ date: dayIso, km, liters, cost, mode });
+  }
+  return out;
 }
 
 function computeCityVsVoyage(d, startDate, endDate) {
@@ -1966,6 +1993,28 @@ function buildSmartKmResultHtml(res) {
       : `<span class="road-check-badge warn">🟠 ${spText('Estimé', 'Estimated', 'تقديري')}</span>`;
 
   const anchorsText = res.anchorsUsed.map(a => `${date(a.date)} (${n(a.maxKm)} km)`).join(' · ');
+  let breakdownHtml = '';
+  const daily = res.days <= 14 ? computeDailyKmBreakdown(data, res.effectiveStart || res.startDate, res.effectiveEnd) : [];
+  if (daily.length > 1) {
+    const maxKm = Math.max(1, ...daily.map(x => x.km));
+    const loc = window.appLanguage === 'ar' ? 'ar-MA' : window.appLanguage === 'en' ? 'en-US' : 'fr-FR';
+    breakdownHtml = `
+      <div class="daily-km-bars">
+        <small class="muted" style="display:block;margin-bottom:6px">📊 ${spText('Détail jour par jour (réparti automatiquement sur les jours sans relevé)', 'Day-by-day estimate (auto-distributed across missed days)', 'التفصيل يوم بيوم (كيوزّع أوتوماتيكياً على الأيام اللي نسيتي)')}</small>
+        ${daily.map(x => {
+          const pct = Math.max(4, Math.round((x.km / maxKm) * 100));
+          const lbl = new Date(x.date + 'T12:00:00Z').toLocaleDateString(loc, { weekday: 'short', day: '2-digit' });
+          const prefix = x.mode === 'exact' ? '' : '≈ ';
+          return `
+            <div class="daily-km-row">
+              <span class="daily-km-lbl">${esc(lbl)}</span>
+              <div class="daily-km-track"><i class="daily-km-fill m-${x.mode}" style="width:${pct}%"></i></div>
+              <span class="daily-km-val"><b>${prefix}${x.km} km</b> <small class="muted">· ${x.cost} DH</small></span>
+            </div>`;
+        }).join('')}
+      </div>
+    `;
+  }
   return `
     <div class="sub-box" style="margin-top:10px;padding:12px">
       <div class="row" style="margin-bottom:6px">
@@ -1977,7 +2026,8 @@ function buildSmartKmResultHtml(res) {
         <small class="muted"><b>${n(res.dailyAvg, 1)} km/${spText('j', 'd', 'يوم')}</b> · ${spText('carburant', 'fuel', 'مازوط')} ≈ <b>${money(res.estFuelCost)}</b> (${n(res.estFuelLiters, 1)} L)</small>
       </div>
       ${res.missingDaysAfterLast > 0 ? `<small class="val-amber" style="display:block;margin-top:6px">⚡ ${spText(`Confirmé jusqu’au ${date(res.lastAnchorDate)} : ${n(res.confirmedKm)} km · +${res.missingDaysAfterLast} j estimés au rythme ville (${n(res.cityPace, 0)} km/j).`, `Confirmed to ${date(res.lastAnchorDate)}: ${n(res.confirmedKm)} km · +${res.missingDaysAfterLast}d estimated at city pace (${n(res.cityPace, 0)} km/d).`, `المؤكد حتى ${date(res.lastAnchorDate)}: ${n(res.confirmedKm)} كم · +${res.missingDaysAfterLast} يوم تقديري حسب وتيرتك فالمدينة (${n(res.cityPace, 0)} كم/يوم).`)}</small>` : ''}
-      <small class="muted" style="display:block;margin-top:6px">📍 ${spText('Relevés utilisés', 'Readings used', 'القراءات المعتمدة')} : ${esc(anchorsText)}</small>
+      ${breakdownHtml}
+      <small class="muted" style="display:block;margin-top:8px">📍 ${spText('Relevés utilisés', 'Readings used', 'القراءات المعتمدة')} : ${esc(anchorsText)}</small>
     </div>
   `;
 }

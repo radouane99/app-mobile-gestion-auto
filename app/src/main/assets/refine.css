@@ -50,3 +50,10 @@ body.road-locked header,body.road-locked nav,body.road-locked #add{display:none!
 .undo-quick-bar{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:6px 10px;border-radius:10px;background:#edf7f2;border:1px solid #b5ddc9;font-size:12px}
 .fap-tip-banner{display:flex;align-items:flex-start;gap:10px;background:#eef6fb;border:1px solid #b8d8eb;border-radius:14px;padding:11px 13px;margin:8px 0;color:#124461}
 .fap-tip-banner b{display:block;font-size:13px}.fap-tip-banner small{display:block;font-size:12px;margin-top:2px;line-height:1.45}
+.daily-km-bars{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:5px}
+.daily-km-row{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.daily-km-lbl{width:54px;flex:none;color:var(--muted);text-transform:capitalize}
+.daily-km-track{flex:1;height:8px;background:var(--line);border-radius:6px;overflow:hidden}
+.daily-km-fill{display:block;height:100%;border-radius:6px}
+.daily-km-fill.m-exact{background:var(--green)}.daily-km-fill.m-interpolated{background:#2563eb}.daily-km-fill.m-estimated{background:#d97706}
+.daily-km-val{min-width:96px;text-align:end;white-space:nowrap}
