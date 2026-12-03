@@ -38,8 +38,11 @@ function renderBeginner(){
         ${typeof openGarageSwitcherModal==='function'?`<button type="button" class="garage-switch-pill" onclick="openGarageSwitcherModal()">${uiIcon('car')} ${data.garage?.profiles?.length>1?data.garage.profiles.length+' ':''}${easyWords('Voitures','Cars','السيارات')}</button>`:''}
       </div>
       ${typeof renderParkingTimerBanner==='function'?renderParkingTimerBanner():''}
+      ${typeof renderBackupNudgeBanner==='function'?renderBackupNudgeBanner():''}
+      ${typeof renderRecurringDueBanner==='function'?renderRecurringDueBanner(selectedMonth):''}
       ${typeof renderCarHealthCard==='function'?renderCarHealthCard():''}
       <div id="easyVehicle"></div>
+      ${typeof renderLastFuelAutonomyPill==='function'?renderLastFuelAutonomyPill():''}
 
       <div class="easy-actions">
         <button class="easy-main" onclick="openForm('fuel')">

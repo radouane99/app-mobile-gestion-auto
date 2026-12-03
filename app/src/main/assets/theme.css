@@ -112,3 +112,7 @@ html[data-theme=dark] .smart-auto-summary{background:#10232b;border-color:#2e6b5
 html[data-theme=dark] .countdown-item{background:#13232f;border-color:#2d4352}
 html[data-theme=dark] .countdown-item.st-due{background:#381a1a;border-color:#7d332d}
 html[data-theme=dark] .countdown-item.st-warn{background:#382b15;border-color:#7d5d22}
+html[data-theme=dark] .provision-card{background:#122b26;border-color:#348269}
+html[data-theme=dark] .recurring-nudge{background:#122938;border-color:#2d6380;color:#bce3f7}
+html[data-theme=dark] .backup-nudge{background:#382b15;border-color:#8a6523;color:#f5d599}
+html[data-theme=dark] .autonomy-pill{background:#142530;border-color:#2d4352;color:#dce8f0}

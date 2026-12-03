@@ -780,7 +780,7 @@ const VEHICLE_SCOPED_KEYS = [
   'vehicle', 'entries', 'trash', 'plans', 'reserves', 'tireProfile', 'monthlyClosing', 'monthlyCheck',
   'pocket', 'vault', 'vehicleSpecs', 'accidentDraft', 'jawaz', 'visiteCheck', 'monthlyBudget',
   'parking', 'parts', 'subscriptions', 'roadCases', 'conditionSessions', 'coachProfile', 'assistance',
-  'drivingTags', 'drivingReminder', 'fuelPrices'
+  'drivingTags', 'drivingReminder', 'fuelPrices', 'recurringBills'
 ];
 
 function extractActiveSnapshot() {
@@ -1273,4 +1273,338 @@ function shareTcoWhatsApp(r) {
   const text = lines.join('\n');
   if (window.Android?.shareText) Android.shareText(text, 'Bilan Global AutoCarnet');
   else window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
+}
+
+// ===========================================================================
+// 11. PROVISION MENSUELLE AUTOMATIQUE ("شحال خاصني نخبي كل شهر؟")
+// ===========================================================================
+function computeMonthlyProvision() {
+  const rows = [];
+  const entries = L.sorted(data);
+
+  // Documents (Assurance ÷ 3/6/12m, Vignette ÷ 12m, Visite ÷ 12m)
+  const docSpecs = [
+    ['insurance', spText('Assurance', 'Insurance', 'التأمين'), 12],
+    ['vignette', spText('Vignette', 'Road tax', 'الضريبة السنوية'), 12],
+    ['inspection', spText('Visite technique', 'Inspection', 'الفحص التقني'), 12]
+  ];
+  for (const [type, label, defMonths] of docSpecs) {
+    const last = entries.filter(e => e.type === type && e.cost > 0).at(-1);
+    if (last) {
+      const m = last.coverageStart && last.coverageEnd ? docCoverageMonths(last.coverageStart, last.coverageEnd) : defMonths;
+      rows.push({ type, label, monthly: last.cost / m, detail: `${money(last.cost)} ÷ ${m} ${spText('mois', 'mo', 'شهر')}` });
+    }
+  }
+
+  // Vidange (from last oil change cost ÷ oilMonths)
+  const lastOil = entries.filter(e => e.type === 'oil' && e.cost > 0).at(-1);
+  if (lastOil) {
+    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { months: data.vehicle.oilMonths || 12 };
+    const m = Math.max(1, plan.months || 12);
+    rows.push({ type: 'oil', label: spText('Vidange moteur', 'Oil change', 'الفيدانج'), monthly: lastOil.cost / m, detail: `${money(lastOil.cost)} ÷ ${m} ${spText('mois', 'mo', 'شهر')}` });
+  }
+
+  // Pneus (from last tire change cost ÷ tireMonths)
+  const lastTire = entries.filter(e => e.type === 'tires' && e.cost > 0).at(-1);
+  if (lastTire) {
+    const m = Math.max(1, data.vehicle.tireMonths || 60);
+    rows.push({ type: 'tires', label: spText('Pneus', 'Tires', 'العجلات'), monthly: lastTire.cost / m, detail: `${money(lastTire.cost)} ÷ ${m} ${spText('mois', 'mo', 'شهر')}` });
+  }
+
+  // Recurring monthly fixed charges (Gardien, Crédit, GPS…)
+  for (const b of (data.recurringBills || []).filter(x => x.enabled !== false && x.amount > 0)) {
+    rows.push({ type: b.type || 'subscription', label: b.title, monthly: b.amount, detail: spText('Charge fixe mensuelle', 'Monthly fixed bill', 'مصروف شهري ثابت') });
+  }
+
+  const totalMonthly = rows.reduce((s, r) => s + r.monthly, 0);
+  return { totalMonthly, totalYearly: totalMonthly * 12, rows };
+}
+
+function renderMonthlyProvisionCard() {
+  const p = computeMonthlyProvision();
+  if (!p.rows.length) {
+    return `
+      <section class="accent-card" style="margin-top:14px">
+        <h3>💰 ${spText('Combien mettre de côté chaque mois ?', 'Monthly Car Savings Target', 'شحال خاصني نخبي كل شهر؟')}</h3>
+        <p class="muted">${spText('Enregistrez votre assurance, vignette, visite ou vidange pour calculer automatiquement le montant mensuel à prévoir sans surprise.', 'Log your insurance, vignette, inspection or oil change to auto-calculate your monthly reserve.', 'سجّل التأمين أو الفينييت أو الفيدانج باش يحسب ليك شحال تخبي كل شهر بلا مفاجآت.')}</p>
+        <button type="button" class="secondary" onclick="openRecurringBillsModal()">💳 ${spText('Ajouter une charge fixe (Gardien, Crédit…)', 'Add fixed monthly bill (Guard, Loan…)', 'إضافة مصروف شهري ثابت (العساس، الكريدي…)')}</button>
+      </section>
+    `;
+  }
+  return `
+    <section class="provision-card" style="margin-top:14px">
+      <div class="row">
+        <div>
+          <small class="muted">💰 ${spText('TIRELIRE AUTO · SANS SURPRISE', 'AUTO SAVINGS TARGET', 'شحال خاصك تخبي كل شهر بلا مفاجأة')}</small>
+          <strong style="display:block;font-size:28px;color:var(--green);letter-spacing:-1px;margin:4px 0">${money(p.totalMonthly)} <span style="font-size:13px;font-weight:500">/ ${spText('mois', 'mo', 'شهر')}</span></strong>
+          <small class="muted">${spText('Soit ', 'Equals ', 'يعني ')}<b>${money(p.totalYearly)} / ${spText('an', 'year', 'عام')}</b> ${spText('hors carburant', 'excluding fuel', 'بلا مازوط')}</small>
+        </div>
+        <button type="button" class="secondary" style="width:auto;margin-top:0;padding:8px 12px;font-size:12px" onclick="openRecurringBillsModal()">＋ ${spText('Charges fixes', 'Fixed bills', 'مصاريف ثابتة')}</button>
+      </div>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">
+        ${p.rows.map(r => `
+          <div class="sub-box" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-size:12px">
+            <div><b>${esc(r.label)}</b><small class="muted" style="display:block">${esc(r.detail)}</small></div>
+            <b class="val-green">${money(r.monthly)}</b>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+// ===========================================================================
+// 12. PRÉVISION DES DÉPENSES DES 90 PROCHAINS JOURS
+// ===========================================================================
+function computeUpcoming90Days() {
+  const today = L.day(), km = currentKm(), entries = L.sorted(data), list = [];
+  const docNames = { insurance: spText('Assurance', 'Insurance', 'التأمين'), inspection: spText('Visite technique', 'Inspection', 'الفحص التقني'), vignette: spText('Vignette', 'Vignette', 'الفينييت') };
+
+  for (const type of ['insurance', 'inspection', 'vignette']) {
+    const last = entries.filter(e => e.type === type && e.coverageEnd).sort((a, b) => a.coverageEnd.localeCompare(b.coverageEnd)).at(-1);
+    if (!last) continue;
+    const days = L.days(today, last.coverageEnd) - 1;
+    if (days <= 90) {
+      list.push({ title: docNames[type], dueDate: last.coverageEnd, days, estCost: last.cost || 0, type, urgent: days <= 15 });
+    }
+  }
+
+  const lastOil = entries.filter(e => e.type === 'oil').at(-1);
+  if (lastOil) {
+    const plan = typeof WorkflowLogic !== 'undefined' ? WorkflowLogic.plan(data, lastOil) : { km: data.vehicle.oilInterval || 10000, months: data.vehicle.oilMonths || 12 };
+    const nextDate = L.addMonths(lastOil.date, plan.months);
+    const days = L.days(today, nextDate) - 1;
+    const remKm = km > 0 ? (lastOil.km + plan.km - km) : null;
+    if (days <= 90 || (remKm !== null && remKm <= 2500)) {
+      list.push({ title: spText('Vidange moteur', 'Oil change', 'الفيدانج'), dueDate: nextDate, days, remKm, estCost: lastOil.cost || 0, type: 'oil', urgent: days <= 15 || (remKm !== null && remKm <= 500) });
+    }
+  }
+
+  const lastTire = L.tireLast(data, 'front') || L.tireLast(data, 'rear');
+  if (lastTire && km > 0 && lastTire.hasKm !== false) {
+    const remKm = (lastTire.km + (data.vehicle.tireInterval || 40000)) - km;
+    if (remKm <= 3000) {
+      list.push({ title: spText('Changement pneus', 'Tire replacement', 'تبديل العجلات'), dueDate: null, days: null, remKm, estCost: lastTire.cost || 0, type: 'tires', urgent: remKm <= 500 });
+    }
+  }
+
+  list.sort((a, b) => (a.days ?? 999) - (b.days ?? 999));
+  return { items: list, totalEstimated: list.reduce((s, x) => s + (x.estCost || 0), 0) };
+}
+
+function renderUpcoming90DaysCard() {
+  const up = computeUpcoming90Days();
+  if (!up.items.length) return '';
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0">📅 ${spText('À prévoir dans les 90 jours', 'Upcoming in next 90 days', 'مصاريف متوقعة خلال 90 يوم')}</h3>
+        ${up.totalEstimated > 0 ? `<span class="road-check-badge warn">≈ ${money(up.totalEstimated)}</span>` : ''}
+      </div>
+      ${up.items.map(it => `
+        <div class="sub-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
+          <div>
+            <b>${esc(it.title)}</b>
+            <small class="muted" style="display:block">${it.dueDate ? date(it.dueDate) + (it.days < 0 ? ' · ' + spText('expiré', 'overdue', 'فات الأجل') : ' · J-' + it.days) : ''}${it.remKm !== null && it.remKm !== undefined ? (it.dueDate ? ' · ' : '') + spText('reste ', '', 'باقي ') + n(Math.max(0, it.remKm)) + ' km' : ''}</small>
+          </div>
+          <div style="text-align:end">
+            <b class="${it.urgent ? 'val-red' : 'val-amber'}">${it.estCost > 0 ? '≈ ' + money(it.estCost) : '—'}</b>
+            <button type="button" class="link" style="display:block;padding:0;font-size:11px" onclick="openForm('${it.type}')">${spText('Enregistrer', 'Log', 'تسجيل')}</button>
+          </div>
+        </div>
+      `).join('')}
+    </section>
+  `;
+}
+
+// ===========================================================================
+// 13. COMPARATEUR INTELLIGENT DES STATIONS (Meilleur Prix DH/L Réel)
+// ===========================================================================
+function computeSmartStations() {
+  const fuels = L.sorted(data).filter(e => e.type === 'fuel' && e.liters > 0 && e.cost > 0);
+  if (!fuels.length) return null;
+  const map = {};
+  for (const e of fuels) {
+    const st = SMART_STATIONS.find(s => (e.note || '').toLowerCase().includes(s.toLowerCase()));
+    if (!st) continue;
+    if (!map[st]) map[st] = { name: st, count: 0, liters: 0, cost: 0 };
+    map[st].count++;
+    map[st].liters += e.liters;
+    map[st].cost += e.cost;
+  }
+  const stations = Object.values(map).map(s => ({ ...s, avgPrice: s.cost / s.liters })).sort((a, b) => a.avgPrice - b.avgPrice);
+  const last = fuels.at(-1);
+  const lastPrice = last.cost / last.liters;
+  const cutoff = L.addMonths(L.day(), -3);
+  const recent = fuels.filter(e => e.date >= cutoff);
+  const avg3m = recent.length ? recent.reduce((s, e) => s + e.cost, 0) / recent.reduce((s, e) => s + e.liters, 0) : lastPrice;
+  return { stations, cheapest: stations[0] || null, lastPrice, avg3m, delta: lastPrice - avg3m };
+}
+
+function renderSmartStationInsight() {
+  const info = computeSmartStations();
+  if (!info || (!info.stations.length && Math.abs(info.delta) < 0.01)) return '';
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0">⛽ ${spText('Analyse Stations & Prix du Litre', 'Smart Fuel Station Insight', 'مقارنة المحطات وثمن اللتر')}</h3>
+        <span class="road-check-badge ${info.delta <= 0 ? 'ok' : 'warn'}">${info.delta <= 0 ? '▼' : '▲'} ${info.delta >= 0 ? '+' : ''}${n(info.delta, 2)} DH/L</span>
+      </div>
+      <p class="muted" style="margin:0 0 10px">${spText(`Dernier plein : ${money(info.lastPrice)}/L · Moyenne 3 mois : ${money(info.avg3m)}/L.`, `Last fill-up: ${money(info.lastPrice)}/L · 3-month avg: ${money(info.avg3m)}/L.`, `آخر تعبئة: ${money(info.lastPrice)}/لتر · معدل 3 شهور: ${money(info.avg3m)}/لتر.`)}</p>
+      ${info.cheapest ? `<div class="sub-box" style="margin-bottom:8px;border-color:var(--green)">🏆 <b>${esc(info.cheapest.name)}</b> — ${spText('la plus économique chez vous', 'best average price', 'الأرخص حسب تعبئاتك')} : <b class="val-green">${money(info.cheapest.avgPrice)}/L</b> (${info.cheapest.count} ${spText('pleins', 'fill-ups', 'تعبئات')})</div>` : ''}
+      ${info.stations.length > 1 ? `<div class="station-grid">${info.stations.map(s => `<div class="station-card"><b>${esc(s.name)}</b><strong>${n(s.avgPrice, 2)} DH/L</strong><small>${s.count}× · ${n(s.liters, 1)} L</small></div>`).join('')}</div>` : ''}
+    </section>
+  `;
+}
+
+// ===========================================================================
+// 14. CHARGES FIXES MENSUELLES EN 1 CLIC (Gardien, Crédit, GPS…)
+// ===========================================================================
+function getPendingRecurringBills(periodMonth) {
+  const bills = (data.recurringBills || []).filter(b => b.enabled !== false && b.amount > 0);
+  const dismissedKey = 'autocarnet-rec-skip-' + periodMonth;
+  let skipped = [];
+  try { skipped = JSON.parse(localStorage.getItem(dismissedKey) || '[]'); } catch (e) {}
+  return bills.filter(b => {
+    if (skipped.includes(b.id)) return false;
+    const alreadyPaid = (data.entries || []).some(e => e.date.startsWith(periodMonth) && e.type === (b.type || 'subscription') && (e.note || '').includes(b.title));
+    return !alreadyPaid;
+  });
+}
+
+function confirmRecurringBill(id) {
+  const bill = (data.recurringBills || []).find(b => b.id === id);
+  if (!bill) return;
+  const oldEntries = data.entries;
+  const entry = {
+    id: crypto.randomUUID(),
+    type: ['parking', 'subscription', 'wash', 'other'].includes(bill.type) ? bill.type : 'subscription',
+    date: L.day(),
+    km: 0,
+    hasKm: false,
+    cost: Number(bill.amount),
+    note: bill.title,
+    photos: []
+  };
+  data.entries = [...data.entries, entry];
+  if (!L.valid(data) || !save()) { data.entries = oldEntries; toast(spText('Enregistrement impossible.', 'Save failed.', 'تعذر الحفظ.')); return; }
+  render();
+  toast('✓ ' + bill.title + ' (' + money(bill.amount) + ') ' + spText('enregistré !', 'logged!', 'تسجّل!'));
+}
+
+function skipRecurringBillForMonth(id, periodMonth) {
+  const key = 'autocarnet-rec-skip-' + periodMonth;
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
+  if (!list.includes(id)) list.push(id);
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) {}
+  render();
+}
+
+function renderRecurringDueBanner(periodMonth) {
+  const due = getPendingRecurringBills(periodMonth);
+  if (!due.length) return '';
+  return due.slice(0, 2).map(b => `
+    <div class="recurring-nudge">
+      <div style="flex:1;min-width:0">
+        <b>💳 ${spText('Payé ce mois-ci ?', 'Paid this month?', 'واش خلّصتي هاد الشهر؟')}</b>
+        <small>${esc(b.title)} · <b>${money(b.amount)}</b></small>
+      </div>
+      <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 12px;font-size:12px;min-height:36px" onclick="confirmRecurringBill('${esc(b.id)}')">✓ ${spText('Oui, noter', 'Yes, log', 'نعم، سجّل')}</button>
+      <button type="button" class="link" style="padding:4px 6px" onclick="skipRecurringBillForMonth('${esc(b.id)}','${periodMonth}')" aria-label="Plus tard">✕</button>
+    </div>
+  `).join('');
+}
+
+function openRecurringBillsModal() {
+  const bills = data.recurringBills || [];
+  $('form').dataset.mode = 'recurringBills';
+  $('formtitle').textContent = spText('Charges Fixes Mensuelles', 'Fixed Monthly Bills', 'المصاريف الشهرية الثابتة');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Ajoutez vos frais mensuels fixes (Gardien parking, Crédit auto, GPS…). AutoCarnet vous proposera de les noter en 1 clic chaque mois.', 'Add recurring bills (Parking guard, Car loan, GPS…). Confirm them in 1 tap each month.', 'زيد مصاريفك الثابتة (العساس، الكريدي، GPS…). كل شهر غادي تسجلهم بضغطة وحدة.')}</p>
+    ${bills.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin:10px 0">${bills.map(b => `
+      <div class="sub-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div><b>${esc(b.title)}</b><small class="muted" style="display:block">${money(b.amount)} / ${spText('mois', 'mo', 'شهر')} · ${esc(labels[b.type] || b.type)}</small></div>
+        <button type="button" class="link danger" onclick="deleteRecurringBill('${esc(b.id)}')">✕</button>
+      </div>
+    `).join('')}</div>` : ''}
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin-bottom:8px">＋ ${spText('Nouvelle charge fixe', 'Add fixed bill', 'مصروف شهري جديد')}</h3>
+      <div class="smart-chips" style="margin-bottom:8px">
+        <button type="button" class="smart-chip" onclick="$('recTitle').value='Parking gardien';$('recAmount').value='100';$('recType').value='parking'">🅿️ ${spText('Gardien 100 DH', 'Guard 100 DH', 'العساس 100 DH')}</button>
+        <button type="button" class="smart-chip" onclick="$('recTitle').value='Crédit / Traite auto';$('recType').value='subscription'">🏦 ${spText('Crédit auto', 'Car loan', 'كريدي السيارة')}</button>
+        <button type="button" class="smart-chip" onclick="$('recTitle').value='Abonnement GPS';$('recAmount').value='50';$('recType').value='subscription'">📡 GPS 50 DH</button>
+      </div>
+      ${field('recTitle', spText('Nom de la charge', 'Bill name', 'اسم المصروف'), 'text', '', 'required maxlength="80" placeholder="Ex. Gardien parking"')}
+      <div class="fields">
+        <div>${field('recAmount', spText('Montant / mois (DH)', 'Amount / month (DH)', 'المبلغ الشهري (درهم)'), 'number', '', 'required min="1" max="100000" step="1"')}</div>
+        <div><label for="recType">${spText('Catégorie', 'Category', 'الفئة')}</label><select id="recType"><option value="parking">Parking</option><option value="subscription">${spText('Abonnement / Crédit', 'Subscription / Loan', 'اشتراك / كريدي')}</option><option value="wash">${spText('Lavage', 'Wash', 'غسيل')}</option><option value="other">${spText('Autre', 'Other', 'أخرى')}</option></select></div>
+      </div>
+      <button type="submit" class="primary">${spText('Enregistrer cette charge fixe', 'Save fixed bill', 'حفظ المصروف الثابت')}</button>
+    </div>
+  `;
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const title = ($('recTitle')?.value || '').trim();
+    const amount = Number($('recAmount')?.value || 0);
+    const type = $('recType')?.value || 'subscription';
+    if (!title || !Number.isFinite(amount) || amount <= 0) return;
+    const prev = data.recurringBills;
+    data.recurringBills = [...(data.recurringBills || []), { id: 'rec-' + crypto.randomUUID().slice(0, 8), title, amount, type, enabled: true }];
+    if (!L.valid(data) || !save()) { data.recurringBills = prev; return; }
+    toast('✓ ' + title + ' ' + spText('ajouté.', 'added.', 'تزاد.'));
+    openRecurringBillsModal();
+  };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+function deleteRecurringBill(id) {
+  const prev = data.recurringBills;
+  data.recurringBills = (data.recurringBills || []).filter(b => b.id !== id);
+  if (!L.valid(data) || !save()) { data.recurringBills = prev; return; }
+  openRecurringBillsModal();
+}
+
+// ===========================================================================
+// 15. RAPPEL SAUVEGARDE ZIP (30 JOURS) & AUTONOMIE DERNIER PLEIN
+// ===========================================================================
+function renderBackupNudgeBanner() {
+  if ((data.entries || []).length < 3) return '';
+  try {
+    if (window.Android?.backupStatus) {
+      const st = JSON.parse(Android.backupStatus() || '{}');
+      if (st.enabled) return '';
+    }
+    const lastExp = Number(localStorage.getItem('autocarnet-last-export') || 0);
+    const snoozeUntil = Number(localStorage.getItem('autocarnet-backup-snooze') || 0);
+    const now = Date.now();
+    if (snoozeUntil > now) return '';
+    if (lastExp > 0 && (now - lastExp) < 30 * 86400000) return '';
+    if (lastExp === 0) {
+      localStorage.setItem('autocarnet-last-export', String(now - 25 * 86400000));
+      return '';
+    }
+  } catch (e) { return ''; }
+  return `
+    <div class="backup-nudge">
+      <div style="flex:1">
+        <b>🛡️ ${spText('Protégez vos données (30 j sans sauvegarde)', 'Protect your data (30d since last backup)', 'احمِ بياناتك (دازت 30 يوم بلا Backup)')}</b>
+        <small>${spText('Exportez un fichier ZIP complet en 1 clic.', 'Export a full ZIP backup in 1 tap.', 'احفظ نسخة ZIP كاملة بضغطة وحدة.')}</small>
+      </div>
+      <button type="button" class="secondary" style="width:auto;margin-top:0;padding:8px 12px;font-size:12px" onclick="exportData()">↓ ZIP</button>
+      <button type="button" class="link" style="padding:4px 6px" onclick="localStorage.setItem('autocarnet-backup-snooze',String(Date.now()+7*86400000));render()" aria-label="Plus tard">✕</button>
+    </div>
+  `;
+}
+
+function renderLastFuelAutonomyPill() {
+  const lastFuel = L.sorted(data).filter(e => e.type === 'fuel' && e.liters > 0).at(-1);
+  if (!lastFuel) return '';
+  const cons = L.consumption(data) || 5.2;
+  const estKm = Math.round((lastFuel.liters / cons) * 100);
+  return `
+    <div class="autonomy-pill">
+      ⛽ ${spText('Dernier plein', 'Last fuel', 'آخر مازوط')} (${date(lastFuel.date)}) : <b>${money(lastFuel.cost)}</b> · ${n(lastFuel.liters, 1)} L · <b>≈ ${n(estKm)} km</b> ${spText('d’autonomie estimée', 'est. range', 'تقريباً')}
+    </div>
+  `;
 }

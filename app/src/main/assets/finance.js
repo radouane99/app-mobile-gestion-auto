@@ -175,6 +175,10 @@ function renderFinance() {
 
     ${buildFinanceDonut(s.rows)}
 
+    ${typeof renderMonthlyProvisionCard === 'function' ? renderMonthlyProvisionCard() : ''}
+    ${typeof renderUpcoming90DaysCard === 'function' ? renderUpcoming90DaysCard() : ''}
+    ${typeof renderSmartStationInsight === 'function' ? renderSmartStationInsight() : ''}
+
     <div class="quick" style="grid-template-columns:${s.pdfPeriod ? '1fr 1fr 1fr' : '1fr 1fr'};gap:8px;margin-top:14px">
       ${s.pdfPeriod ? `<button type="button" class="secondary" style="margin-top:0;text-align:center" onclick="financePdf('${s.pdfPeriod}')">📄 PDF</button>` : ''}
       <button type="button" class="secondary" style="margin-top:0;text-align:center" onclick="exportRangeCsv('${s.start}','${s.end}')">📊 Excel</button>
