@@ -175,6 +175,8 @@ function renderFinance() {
 
     ${buildFinanceDonut(s.rows)}
 
+    ${typeof renderSmartKmCard === 'function' ? renderSmartKmCard() : ''}
+    ${typeof renderCityVsVoyageCard === 'function' ? renderCityVsVoyageCard(s.start, s.end) : ''}
     ${typeof renderMonthlyProvisionCard === 'function' ? renderMonthlyProvisionCard() : ''}
     ${typeof renderUpcoming90DaysCard === 'function' ? renderUpcoming90DaysCard() : ''}
     ${typeof renderSmartStationInsight === 'function' ? renderSmartStationInsight() : ''}
@@ -197,7 +199,7 @@ function renderFinance() {
         ${[...new Set([...r.entries, ...r.sources])].map(id => {
           const e = data.entries.find(x => x.id === id);
           if (!e) return '';
-          const mSpan = e.coverageStart && e.coverageEnd && typeof docCoverageMonths === 'function' ? docCoverageMonths(e.coverageStart, e.coverageEnd) : null;
+          const mSpan = e.coverageStart && e.coverageEnd && typeof docCoverageMonths === 'function' ? docCoverageMonths(e.coverageStart, e.coverageEnd, e.type) : null;
           return `
             <div class="plan">
               <div class="row"><span>${date(e.date)}</span><b>${money(e.cost)}</b></div>

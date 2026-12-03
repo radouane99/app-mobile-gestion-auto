@@ -43,3 +43,10 @@ body.road-locked header,body.road-locked nav,body.road-locked #add{display:none!
 .provision-card{background:#f1f9f5;border:1.5px solid #69bfa0;border-radius:16px;padding:16px}
 .recurring-nudge,.backup-nudge{display:flex;align-items:center;gap:10px;border-radius:14px;padding:11px 13px;margin:8px 0;font-size:12px}.recurring-nudge{background:#eef6fa;border:1.5px solid #88bfd6;color:#123d52}.recurring-nudge b,.backup-nudge b{display:block;font-size:13px}.backup-nudge{background:#fff8eb;border:1.5px solid #e8bf72;color:#734200}
 .autonomy-pill{background:#f4f8f6;border:1px solid var(--line);border-radius:11px;padding:8px 12px;font-size:12px;color:var(--ink);margin:8px 0 4px;line-height:1.45}
+.quick-odo-bar{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0 8px}
+.quick-odo-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.quick-odo-row input{flex:1;margin:0;min-height:40px;padding:8px 10px;font-weight:700}
+.weekly-pulse-card{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin:6px 0 8px;color:var(--ink);cursor:pointer;text-align:start}
+.undo-quick-bar{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:6px 10px;border-radius:10px;background:#edf7f2;border:1px solid #b5ddc9;font-size:12px}
+.fap-tip-banner{display:flex;align-items:flex-start;gap:10px;background:#eef6fb;border:1px solid #b8d8eb;border-radius:14px;padding:11px 13px;margin:8px 0;color:#124461}
+.fap-tip-banner b{display:block;font-size:13px}.fap-tip-banner small{display:block;font-size:12px;margin-top:2px;line-height:1.45}

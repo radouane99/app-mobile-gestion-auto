@@ -41,7 +41,10 @@ function renderBeginner(){
       ${typeof renderBackupNudgeBanner==='function'?renderBackupNudgeBanner():''}
       ${typeof renderRecurringDueBanner==='function'?renderRecurringDueBanner(selectedMonth):''}
       ${typeof renderCarHealthCard==='function'?renderCarHealthCard():''}
+      ${typeof renderDieselFapTip==='function'?renderDieselFapTip():''}
       <div id="easyVehicle"></div>
+      ${typeof renderQuickOdometerBar==='function'?renderQuickOdometerBar():''}
+      ${typeof renderWeeklyPulseCard==='function'?renderWeeklyPulseCard():''}
       ${typeof renderLastFuelAutonomyPill==='function'?renderLastFuelAutonomyPill():''}
 
       <div class="easy-actions">

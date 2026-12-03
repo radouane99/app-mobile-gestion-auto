@@ -119,6 +119,7 @@ function installSmartFormEnhancements(e, id) {
   const fuelBox = $('fuelfields');
   if (fuelBox && !$('smartFuelPanel')) {
     const detectedSt = SMART_STATIONS.find(s => (e.note || '').toLowerCase().includes(s.toLowerCase())) || '';
+    const isVoyageInit = e.context?.mode === 'highway' || /voyage|autoroute|safar|سفر|طريق سيار/i.test(e.note || '');
     const initialPrice = (e.cost > 0 && e.liters > 0) ? Math.round((e.cost / e.liters) * 100) / 100 : getSmartFuelPrice(detectedSt);
     const panel = document.createElement('div');
     panel.id = 'smartFuelPanel';
@@ -128,6 +129,13 @@ function installSmartFormEnhancements(e, id) {
         <small class="muted">${spText('Montant rapide (1 clic)', 'Quick amount (1 tap)', 'اختار المبلغ بضغطة وحدة')}</small>
         <div class="smart-chips">
           ${[100, 150, 200, 300, 500].map(v => `<button type="button" class="smart-chip" data-quick-cost="${v}">${v} DH</button>`).join('')}
+        </div>
+      </div>
+      <div class="smart-chip-group" style="margin-top:8px">
+        <small class="muted">${spText('Type de trajet', 'Trip type', 'نوع الاستعمال')}</small>
+        <div class="smart-chips">
+          <button type="button" class="smart-chip ${!isVoyageInit ? 'selected' : ''}" data-trip-tag="city">🏙️ ${spText('Ville / Quotidien', 'City / Daily', 'مدينة / خدمة')}</button>
+          <button type="button" class="smart-chip ${isVoyageInit ? 'selected' : ''}" data-trip-tag="voyage">🛣️ ${spText('Voyage / Autoroute', 'Trip / Highway', 'سفر / لوطوروت')}</button>
         </div>
       </div>
       <div id="smartAutoSummary" class="smart-auto-summary"></div>
@@ -208,6 +216,19 @@ function installSmartFormEnhancements(e, id) {
         manualLitersLock = false;
         costEl.value = btn.dataset.quickCost;
         costEl.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+
+    panel.querySelectorAll('[data-trip-tag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isV = btn.dataset.tripTag === 'voyage';
+        panel.querySelectorAll('[data-trip-tag]').forEach(b => b.classList.toggle('selected', b === btn));
+        if ($('ctxMode')) $('ctxMode').value = isV ? 'highway' : 'city';
+        const noteEl = $('note');
+        if (noteEl) {
+          let cur = noteEl.value.replace(/\s*·?\s*\bVoyage\b/gi, '').trim().replace(/^[·,\-\s]+|[·,\-\s]+$/g, '');
+          noteEl.value = isV ? (cur ? cur + ' · Voyage' : 'Voyage') : cur;
+        }
       });
     });
 
@@ -1073,10 +1094,12 @@ function renderSmartMagicBar() {
         <button type="button" class="magic-go-btn" onclick="smartAutoProcessPhrase($('smartMagicInput').value)">⚡</button>
       </div>
       <div class="smart-chips" style="margin-top:8px">
+        <button type="button" class="smart-chip" onclick="quickLogCityExpense('parking',5,'Gardien')">🅿️ ${spText('Gardien 5 DH', 'Guard 5 DH', 'عساس 5 DH')}</button>
+        <button type="button" class="smart-chip" onclick="quickLogCityExpense('parking',10,'Parking')">🅿️ ${spText('Parking 10 DH', 'Parking 10 DH', 'باركينغ 10 DH')}</button>
+        <button type="button" class="smart-chip" onclick="quickLogCityExpense('wash',30,'Lavage')">🚿 ${spText('Lavage 30 DH', 'Wash 30 DH', 'غسيل 30 DH')}</button>
         <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('mazout 200 DH')">⛽ 200 DH</button>
-        <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('lavage 40 DH')">🚿 ${spText('Lavage 40', 'Wash 40', 'غسيل 40')}</button>
-        <button type="button" class="smart-chip" onclick="smartAutoProcessPhrase('parking 10 DH')">🅿️ ${spText('Parking 10', 'Parking 10', 'باركينغ 10')}</button>
       </div>
+      ${renderUndoQuickExpenseBar()}
     </div>
   `;
 }
@@ -1103,6 +1126,7 @@ function buildMaintenanceCountdownItems() {
     const pctKm = hasKmNow && plan.km > 0 ? Math.max(0, Math.min(100, Math.round(((km - oilRef.km) / plan.km) * 100))) : 0;
     const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= (plan.warnKm || 500)) || remDays <= 30 ? 'warn' : 'ok';
     const archTag = !lastOil ? spText(' · archive', ' · archive', ' · أرشيف') : '';
+    const etaStr = remKm !== null && remKm > 0 ? formatPaceEta(remKm) : '';
     items.push({
       id: 'oil', icon: 'oil',
       title: spText('Vidange moteur', 'Oil change', 'الفيدانج (زيت المحرك)'),
@@ -1110,7 +1134,7 @@ function buildMaintenanceCountdownItems() {
       mainRight: remKm !== null
         ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`Dépassée de ${n(Math.abs(remKm))} km`, `Overdue by ${n(Math.abs(remKm))} km`, `فاتت بـ ${n(Math.abs(remKm))} كم`))
         : (nextDate ? spText(`Échéance ${date(nextDate)}`, `Due ${date(nextDate)}`, `الموعد ${date(nextDate)}`) : '—'),
-      sub: spText(`Dernière : ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Prochaine : ${n(nextKm)} km${nextDate ? ' ou ' + date(nextDate) : ''}`, `Last: ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Next: ${n(nextKm)} km${nextDate ? ' or ' + date(nextDate) : ''}`, `آخر فيدانج: ${n(oilRef.km)} كم${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · الجاي: ${n(nextKm)} كم${nextDate ? ' أو ' + date(nextDate) : ''}`),
+      sub: spText(`Dernière : ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Prochaine : ${n(nextKm)} km${etaStr ? ' (' + etaStr + ')' : nextDate ? ' ou ' + date(nextDate) : ''}`, `Last: ${n(oilRef.km)} km${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · Next: ${n(nextKm)} km${etaStr ? ' (' + etaStr + ')' : nextDate ? ' or ' + date(nextDate) : ''}`, `آخر فيدانج: ${n(oilRef.km)} كم${oilRef.date ? ' (' + date(oilRef.date) + ')' : ''}${archTag} · الجاي: ${n(nextKm)} كم${etaStr ? ' (' + etaStr + ')' : nextDate ? ' أو ' + date(nextDate) : ''}`),
       action: "openForm('oil')", btn: spText('Enregistrer', 'Log', 'تسجيل')
     });
   } else {
@@ -1143,12 +1167,13 @@ function buildMaintenanceCountdownItems() {
       const pctKm = hasKmNow && nextKm !== null && intervalKm > 0 ? Math.max(0, Math.min(100, Math.round(((km - lastT.km) / intervalKm) * 100))) : 0;
       const status = (remKm !== null && remKm <= 0) || remDays <= 0 ? 'due' : (remKm !== null && remKm <= 3000) || remDays <= 60 ? 'warn' : 'ok';
       const archTag = isArchive ? spText(' · archive', ' · archive', ' · أرشيف') : '';
+      const tireEta = remKm !== null && remKm > 0 ? formatPaceEta(remKm) : '';
       items.push({
         id: 'tires-' + label, icon: 'tires', title: label, status, pct: pctKm,
         mainRight: remKm !== null
           ? (remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`À changer (${n(Math.abs(remKm))} km)`, `Replace now`, `خاصهم يتبدّلو!`))
           : (nextDate ? spText(`Jusqu’au ${date(nextDate)}`, `Until ${date(nextDate)}`, `حتى ${date(nextDate)}`) : '—'),
-        sub: spText(`Changés à ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · Prévu à ${nextKm ? n(nextKm) + ' km' : (nextDate ? date(nextDate) : '—')}`, `Changed at ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag}`, `تبدّلو فـ ${lastT.hasKm !== false ? n(lastT.km) + ' كم' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · التبديل الجاي فـ ${nextKm ? n(nextKm) + ' كم' : (nextDate ? date(nextDate) : '—')}`),
+        sub: spText(`Changés à ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · Prévu à ${nextKm ? n(nextKm) + ' km' : (nextDate ? date(nextDate) : '—')}${tireEta ? ' (' + tireEta + ')' : ''}`, `Changed at ${lastT.hasKm !== false ? n(lastT.km) + ' km' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag}${tireEta ? ' (' + tireEta + ')' : ''}`, `تبدّلو فـ ${lastT.hasKm !== false ? n(lastT.km) + ' كم' : '—'}${lastT.date ? ' (' + date(lastT.date) + ')' : ''}${archTag} · الجاي فـ ${nextKm ? n(nextKm) + ' كم' : (nextDate ? date(nextDate) : '—')}${tireEta ? ' (' + tireEta + ')' : ''}`),
         action: "openForm('tires')", btn: spText('Changer', 'Log', 'تسجيل')
       });
     } else if (tireList.length === 1 || label.includes('Avant') || label.includes('Front') || label.includes('الأمامية')) {
@@ -1208,6 +1233,30 @@ function buildMaintenanceCountdownItems() {
       mainRight: remKm !== null ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : (remDays !== null ? spText(`Reste ${remDays} j`, `${remDays}d left`, `باقي ${remDays} يوم`) : '—'),
       sub: spText(`Dernier : ${date(next.last.date)}${next.km ? ' · Prévu à ' + n(next.km) + ' km' : ''}`, `Last: ${date(next.last.date)}${next.km ? ' · Next at ' + n(next.km) + ' km' : ''}`, `آخر مرة: ${date(next.last.date)}${next.km ? ' · الجاي فـ ' + n(next.km) + ' كم' : ''}`),
       action: `openForm('${plan.type}')`, btn: spText('Enregistrer', 'Log', 'تسجيل')
+    });
+  }
+
+  // 4b. Diesel Fuel Filter & Brake Pads (if logged or present in historicalRecords archive)
+  const extraParts = [
+    { key: 'fuelfilter', formType: 'oil', interval: 25000, title: spText('Filtre gasoil', 'Fuel filter', 'فلتر المازوط'), match: e => e.type === 'fuelfilter' || /filtr.*(?:gaso|mazo|carbur)|فلتر.*مازو/i.test((e.note || '') + ' ' + (e.serviceLines || []).map(x => x.name).join(' ')) },
+    { key: 'brakes', formType: 'brakes', interval: 40000, title: spText('Plaquettes de freins', 'Brake pads', 'بلاكيط الفران'), match: e => e.type === 'brakes' }
+  ];
+  for (const part of extraParts) {
+    if (items.some(it => it.id === 'plan-' + part.key)) continue;
+    const liveP = L.sorted(data).filter(e => part.match(e) && e.hasKm !== false && e.km > 0).at(-1);
+    const archP = !liveP ? (data.historicalRecords || []).filter(h => h.type === part.key && h.km > 0).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.km || 0) - (b.km || 0)).at(-1) : null;
+    const refP = liveP || archP;
+    if (!refP || !hasKmNow) continue;
+    const driven = Math.max(0, km - refP.km);
+    const remKm = (refP.km + part.interval) - km;
+    const pct = Math.max(0, Math.min(100, Math.round((driven / part.interval) * 100)));
+    const status = remKm <= 0 ? 'due' : remKm <= 3000 ? 'warn' : 'ok';
+    const archTag = !liveP ? spText(' · archive', ' · archive', ' · أرشيف') : '';
+    items.push({
+      id: 'part-' + part.key, icon: 'repair', title: part.title, status, pct,
+      mainRight: remKm > 0 ? spText(`Reste ${n(remKm)} km`, `${n(remKm)} km left`, `باقي ${n(remKm)} كم`) : spText(`À contrôler (+${n(Math.abs(remKm))} km)`, `Check now (+${n(Math.abs(remKm))} km)`, `خاص يتراقب (+${n(Math.abs(remKm))} كم)`),
+      sub: spText(`Dernier : ${n(refP.km)} km${refP.date ? ' (' + date(refP.date) + ')' : ''}${archTag} · Parcourus : ${n(driven)} km / ${n(part.interval)} km`, `Last: ${n(refP.km)} km${refP.date ? ' (' + date(refP.date) + ')' : ''}${archTag} · Driven: ${n(driven)} km`, `آخر مرة: ${n(refP.km)} كم${refP.date ? ' (' + date(refP.date) + ')' : ''}${archTag} · ضربتي عليه: ${n(driven)} كم`),
+      action: `openForm('${part.formType}')`, btn: spText('Enregistrer', 'Log', 'تسجيل')
     });
   }
 
@@ -1483,35 +1532,60 @@ function renderSmartStationInsight() {
 // 14. CHARGES FIXES MENSUELLES EN 1 CLIC (Gardien, Crédit, GPS…)
 // ===========================================================================
 function getPendingRecurringBills(periodMonth) {
-  const bills = (data.recurringBills || []).filter(b => b.enabled !== false && b.amount > 0);
   const dismissedKey = 'autocarnet-rec-skip-' + periodMonth;
   let skipped = [];
   try { skipped = JSON.parse(localStorage.getItem(dismissedKey) || '[]'); } catch (e) {}
-  return bills.filter(b => {
-    if (skipped.includes(b.id)) return false;
+  const pending = [];
+  const seenTitles = new Set();
+
+  for (const b of (data.recurringBills || []).filter(x => x.enabled !== false && x.amount > 0)) {
+    const key = String(b.title || '').trim().toLowerCase();
+    seenTitles.add(key);
+    if (skipped.includes(b.id)) continue;
     const alreadyPaid = (data.entries || []).some(e => e.date.startsWith(periodMonth) && e.type === (b.type || 'subscription') && (e.note || '').includes(b.title));
-    return !alreadyPaid;
-  });
+    if (!alreadyPaid) pending.push({ id: b.id, title: b.title, amount: b.amount, type: b.type || 'subscription', source: 'recurring' });
+  }
+
+  for (const s of (data.subscriptions || []).filter(x => x.enabled !== false && x.amount > 0)) {
+    const title = s.title || spText('Abonnement mensuel', 'Monthly subscription', 'اشتراك شهري');
+    const key = title.trim().toLowerCase();
+    if (seenTitles.has(key) || skipped.includes(s.id)) continue;
+    if (s.startDate && s.startDate.slice(0, 7) > periodMonth) continue;
+    seenTitles.add(key);
+    const alreadyPaid = (data.entries || []).some(e =>
+      (e.subscriptionId === s.id && e.subscriptionPeriod === periodMonth) ||
+      (e.date.startsWith(periodMonth) && e.type === (s.kind || 'subscription') && (e.note || '').toLowerCase().includes(key))
+    );
+    if (!alreadyPaid) pending.push({ id: s.id, title, amount: s.amount, type: s.kind || 'subscription', source: 'subscription' });
+  }
+
+  return pending;
 }
 
-function confirmRecurringBill(id) {
+function confirmRecurringBill(id, periodMonth) {
+  const pm = periodMonth || L.day().slice(0, 7);
   const bill = (data.recurringBills || []).find(b => b.id === id);
-  if (!bill) return;
+  const sub = !bill ? (data.subscriptions || []).find(s => s.id === id) : null;
+  const item = bill || sub;
+  if (!item) return;
+  const title = item.title || spText('Abonnement mensuel', 'Monthly subscription', 'اشتراك شهري');
+  const rawType = bill ? bill.type : item.kind;
   const oldEntries = data.entries;
   const entry = {
     id: crypto.randomUUID(),
-    type: ['parking', 'subscription', 'wash', 'other'].includes(bill.type) ? bill.type : 'subscription',
+    type: ['parking', 'subscription', 'wash', 'other'].includes(rawType) ? rawType : 'subscription',
     date: L.day(),
     km: 0,
     hasKm: false,
-    cost: Number(bill.amount),
-    note: bill.title,
-    photos: []
+    cost: Number(item.amount),
+    note: sub ? `${title} · période ${pm}` : title,
+    photos: [],
+    ...(sub ? { subscriptionId: sub.id, subscriptionPeriod: pm } : {})
   };
   data.entries = [...data.entries, entry];
   if (!L.valid(data) || !save()) { data.entries = oldEntries; toast(spText('Enregistrement impossible.', 'Save failed.', 'تعذر الحفظ.')); return; }
   render();
-  toast('✓ ' + bill.title + ' (' + money(bill.amount) + ') ' + spText('enregistré !', 'logged!', 'تسجّل!'));
+  toast('✓ ' + title + ' (' + money(item.amount) + ') ' + spText('enregistré !', 'logged!', 'تسجّل!'));
 }
 
 function skipRecurringBillForMonth(id, periodMonth) {
@@ -1532,7 +1606,7 @@ function renderRecurringDueBanner(periodMonth) {
         <b>💳 ${spText('Payé ce mois-ci ?', 'Paid this month?', 'واش خلّصتي هاد الشهر؟')}</b>
         <small>${esc(b.title)} · <b>${money(b.amount)}</b></small>
       </div>
-      <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 12px;font-size:12px;min-height:36px" onclick="confirmRecurringBill('${esc(b.id)}')">✓ ${spText('Oui, noter', 'Yes, log', 'نعم، سجّل')}</button>
+      <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 12px;font-size:12px;min-height:36px" onclick="confirmRecurringBill('${esc(b.id)}','${periodMonth}')">✓ ${spText('Oui, noter', 'Yes, log', 'نعم، سجّل')}</button>
       <button type="button" class="link" style="padding:4px 6px" onclick="skipRecurringBillForMonth('${esc(b.id)}','${periodMonth}')" aria-label="Plus tard">✕</button>
     </div>
   `).join('');
@@ -1627,6 +1701,484 @@ function renderLastFuelAutonomyPill() {
   return `
     <div class="autonomy-pill">
       ⛽ ${spText('Dernier plein', 'Last fuel', 'آخر مازوط')} (${date(lastFuel.date)}) : <b>${money(lastFuel.cost)}</b> · ${n(lastFuel.liters, 1)} L · <b>≈ ${n(estKm)} km</b> ${spText('d’autonomie estimée', 'est. range', 'تقريباً')}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 16. CALCULATEUR INTELLIGENT KM (Interpolation 2-3j) + VILLE vs VOYAGE + HOME
+// ===========================================================================
+function isVoyageEntry(e) {
+  if (!e) return false;
+  if (e.context?.mode === 'highway') return true;
+  return /voyage|autoroute|safar|سفر|طريق سيار/i.test(e.note || '');
+}
+
+function getOdometerAnchors(d) {
+  const src = d || data;
+  const map = new Map();
+  const push = (dt, km, voyage) => {
+    if (!dt || !Number.isFinite(km) || km <= 0) return;
+    const prev = map.get(dt);
+    if (!prev) map.set(dt, { date: dt, minKm: km, maxKm: km, voyage: !!voyage });
+    else {
+      if (km < prev.minKm) prev.minKm = km;
+      if (km > prev.maxKm) prev.maxKm = km;
+      if (voyage) prev.voyage = true;
+    }
+  };
+  if (src.vehicle?.baselineDate && src.vehicle?.baselineKm > 0) {
+    push(src.vehicle.baselineDate, Number(src.vehicle.baselineKm), false);
+  }
+  for (const e of (src.entries || [])) {
+    if (e.hasKm !== false && Number(e.km) > 0 && e.date) {
+      push(e.date, Number(e.km), isVoyageEntry(e));
+    }
+  }
+  const list = [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+  // Guard against accidental out-of-order lower readings
+  const clean = [];
+  for (const a of list) {
+    if (clean.length && a.maxKm < clean[clean.length - 1].maxKm) continue;
+    clean.push(a);
+  }
+  return clean;
+}
+
+function computeMedianCityDailyKm(d) {
+  const anchors = getOdometerAnchors(d);
+  if (anchors.length < 2) return { cityDailyKm: 0, overallDailyKm: 0, lastVoyageDate: null, totalDays: 0, totalKm: 0 };
+  const allRates = [], cityRates = [];
+  let lastVoyageDate = null;
+  for (let i = 1; i < anchors.length; i++) {
+    const prev = anchors[i - 1], cur = anchors[i];
+    const spanDays = Math.max(1, L.days(prev.date, cur.date) - 1);
+    const deltaKm = Math.max(0, cur.maxKm - prev.maxKm);
+    const rate = deltaKm / spanDays;
+    const voyageSeg = rate > 120 || (deltaKm >= 250 && spanDays <= 3) || ((prev.voyage || cur.voyage) && (rate > 70 || deltaKm >= 150));
+    if (voyageSeg) lastVoyageDate = cur.date;
+    allRates.push(rate);
+    if (!voyageSeg && rate > 0) cityRates.push(rate);
+  }
+  const median = arr => {
+    if (!arr.length) return 0;
+    const s = arr.slice().sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  };
+  const first = anchors[0], last = anchors[anchors.length - 1];
+  const totalDays = Math.max(1, L.days(first.date, last.date) - 1);
+  const totalKm = Math.max(0, last.maxKm - first.minKm);
+  const overallDailyKm = totalKm / totalDays;
+  const cityDailyKm = cityRates.length ? median(cityRates) : (median(allRates) || overallDailyKm);
+  return { cityDailyKm, overallDailyKm, lastVoyageDate, totalDays, totalKm };
+}
+
+function formatPaceEta(remKm) {
+  if (!Number.isFinite(remKm) || remKm <= 0) return '';
+  const pace = computeMedianCityDailyKm(data);
+  const daily = pace.cityDailyKm || pace.overallDailyKm;
+  if (!daily || daily < 3) return '';
+  const daysLeft = Math.round(remKm / daily);
+  if (daysLeft > 1460) return '';
+  const etaIso = shiftIsoDays(L.day(), daysLeft);
+  const dt = new Date(etaIso + 'T12:00:00Z');
+  const loc = window.appLanguage === 'ar' ? 'ar-MA' : window.appLanguage === 'en' ? 'en-US' : 'fr-FR';
+  const label = dt.toLocaleDateString(loc, { month: 'short', year: 'numeric' });
+  return `≈ ${label}`;
+}
+
+function shiftIsoDays(iso, delta) {
+  const dt = new Date(iso + 'T12:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+function weekBoundsISO(offsetWeeks = 0) {
+  const today = L.day();
+  const dt = new Date(today + 'T12:00:00Z');
+  const dow = (dt.getUTCDay() + 6) % 7; // Monday = 0
+  dt.setUTCDate(dt.getUTCDate() - dow + offsetWeeks * 7);
+  const start = dt.toISOString().slice(0, 10);
+  const end = shiftIsoDays(start, 6);
+  return { start, end };
+}
+
+function resolveKmAtDate(anchors, targetDate, side, cityDailyKm, today) {
+  const first = anchors[0], last = anchors[anchors.length - 1];
+  const exact = anchors.find(a => a.date === targetDate);
+  if (exact) {
+    return { km: side === 'start' ? exact.minKm : exact.maxKm, confirmedKm: side === 'start' ? exact.minKm : exact.maxKm, precision: 'exact', missingDays: 0, anchors: [exact] };
+  }
+  if (targetDate < first.date) {
+    return { km: first.minKm, confirmedKm: first.minKm, precision: 'clamped', missingDays: 0, anchors: [first] };
+  }
+  if (targetDate > last.date) {
+    const capDate = targetDate > today ? today : targetDate;
+    const missingDays = Math.max(0, L.days(last.date, capDate) - 1);
+    const extra = missingDays > 0 && cityDailyKm > 0 ? missingDays * cityDailyKm : 0;
+    return { km: last.maxKm + extra, confirmedKm: last.maxKm, precision: missingDays > 0 ? 'estimated' : 'exact', missingDays, anchors: [last] };
+  }
+  // Strictly between two real readings: piecewise-linear interpolation
+  for (let i = 1; i < anchors.length; i++) {
+    const a = anchors[i - 1], b = anchors[i];
+    if (a.date < targetDate && targetDate < b.date) {
+      const span = Math.max(1, L.days(a.date, b.date) - 1);
+      const offset = Math.max(0, L.days(a.date, targetDate) - 1);
+      const km = a.maxKm + (b.minKm - a.maxKm) * (offset / span);
+      return { km, confirmedKm: km, precision: 'interpolated', missingDays: 0, anchors: [a, b] };
+    }
+  }
+  return { km: last.maxKm, confirmedKm: last.maxKm, precision: 'exact', missingDays: 0, anchors: [last] };
+}
+
+function estimateKmRange(d, startDate, endDate) {
+  const src = d || data;
+  const today = L.day();
+  const anchors = getOdometerAnchors(src);
+  const effectiveEnd = endDate > today ? today : endDate;
+  if (!anchors.length || effectiveEnd < startDate) {
+    return { startDate, endDate, effectiveEnd, days: 0, estimatedKm: 0, confirmedKm: 0, dailyAvg: 0, cityPace: 0, precision: 'insufficient', missingDaysAfterLast: 0, anchorsUsed: [], estFuelLiters: 0, estFuelCost: 0 };
+  }
+  const pace = computeMedianCityDailyKm(src);
+  const startInfo = resolveKmAtDate(anchors, startDate, 'start', pace.cityDailyKm, today);
+  const endInfo = resolveKmAtDate(anchors, effectiveEnd, 'end', pace.cityDailyKm, today);
+  const effectiveStart = startDate < anchors[0].date ? anchors[0].date : startDate;
+  const days = Math.max(1, L.days(effectiveStart, effectiveEnd));
+  const estimatedKm = Math.max(0, Math.round(endInfo.km - startInfo.km));
+  const confirmedKm = Math.max(0, Math.round(endInfo.confirmedKm - startInfo.confirmedKm));
+  const dailyAvg = Math.round((estimatedKm / days) * 10) / 10;
+
+  let precision = 'exact';
+  if (endInfo.precision === 'estimated' || startInfo.precision === 'estimated') precision = 'estimated';
+  else if (startInfo.precision === 'interpolated' || endInfo.precision === 'interpolated' || startInfo.precision === 'clamped') precision = 'interpolated';
+
+  const anchorMap = new Map();
+  for (const a of [...startInfo.anchors, ...endInfo.anchors]) anchorMap.set(a.date, a);
+  const anchorsUsed = [...anchorMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+  const cons = L.consumption(src) || 5.5;
+  const lastFuel = (src.entries || []).filter(e => e.type === 'fuel' && e.liters > 0 && e.cost > 0).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const unitPrice = lastFuel ? (lastFuel.cost / lastFuel.liters) : getSmartFuelPrice();
+  const estFuelLiters = Math.round((estimatedKm * cons / 100) * 10) / 10;
+  const estFuelCost = Math.round(estFuelLiters * unitPrice);
+
+  return {
+    startDate, endDate, effectiveEnd, effectiveStart, days,
+    estimatedKm, confirmedKm, dailyAvg,
+    cityPace: Math.round(pace.cityDailyKm * 10) / 10,
+    precision,
+    missingDaysAfterLast: endInfo.missingDays || 0,
+    lastAnchorDate: anchors[anchors.length - 1].date,
+    anchorsUsed,
+    estFuelLiters, estFuelCost
+  };
+}
+
+function computeCityVsVoyage(d, startDate, endDate) {
+  const src = d || data;
+  const anchors = getOdometerAnchors(src);
+  let cityKm = 0, voyageKm = 0, cityDays = 0, voyageDays = 0;
+  for (let i = 1; i < anchors.length; i++) {
+    const a = anchors[i - 1], b = anchors[i];
+    if (b.date < startDate || a.date > endDate) continue;
+    const span = Math.max(1, L.days(a.date, b.date) - 1);
+    const delta = Math.max(0, b.maxKm - a.maxKm);
+    const rate = delta / span;
+    const isV = rate > 120 || (delta >= 250 && span <= 3) || ((a.voyage || b.voyage) && (rate > 70 || delta >= 150));
+    if (isV) { voyageKm += delta; voyageDays += span; }
+    else { cityKm += delta; cityDays += span; }
+  }
+  const fuels = (src.entries || []).filter(e => e.type === 'fuel' && e.date >= startDate && e.date <= endDate);
+  let voyageFuelCost = 0, cityFuelCost = 0;
+  for (const e of fuels) {
+    if (isVoyageEntry(e)) voyageFuelCost += e.cost;
+    else cityFuelCost += e.cost;
+  }
+  const pace = computeMedianCityDailyKm(src);
+  return {
+    cityKm: Math.round(cityKm),
+    voyageKm: Math.round(voyageKm),
+    cityDays, voyageDays,
+    cityFuelCost, voyageFuelCost,
+    cityDailyPace: Math.round(pace.cityDailyKm * 10) / 10,
+    estCityMonthlyKm: Math.round(pace.cityDailyKm * 30.4)
+  };
+}
+
+function renderCityVsVoyageCard(startDate, endDate) {
+  const cv = computeCityVsVoyage(data, startDate, endDate);
+  if (cv.cityKm <= 0 && cv.voyageKm <= 0) return '';
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0">🏙️ ${spText('Ville / Quotidien vs Voyages', 'City Daily vs Road Trips', 'الاستعمال فالمدينة مقابل السفريات')}</h3>
+        ${cv.cityDailyPace > 0 ? `<span class="road-check-badge ok">~${n(cv.cityDailyPace, 0)} km/j ${spText('ville', 'city', 'مدينة')}</span>` : ''}
+      </div>
+      <div class="grid" style="gap:8px">
+        <div class="sub-box">
+          <small class="muted">🏙️ ${spText('Quotidien (Ville)', 'Daily City', 'المدينة / الخدمة')}</small>
+          <strong style="display:block;font-size:18px;margin:2px 0">${n(cv.cityKm)} km</strong>
+          <small class="muted">${cv.estCityMonthlyKm > 0 ? spText(`Rythme normal ≈ ${n(cv.estCityMonthlyKm)} km/mois`, `Normal pace ≈ ${n(cv.estCityMonthlyKm)} km/mo`, `وتيرتك العادية ≈ ${n(cv.estCityMonthlyKm)} كم/شهر`) : money(cv.cityFuelCost)}</small>
+        </div>
+        <div class="sub-box">
+          <small class="muted">🛣️ ${spText('Voyages / Autoroute', 'Road Trips', 'السفريات / لوطوروت')}</small>
+          <strong style="display:block;font-size:18px;margin:2px 0">${n(cv.voyageKm)} km</strong>
+          <small class="muted">${cv.voyageFuelCost > 0 ? money(cv.voyageFuelCost) + ' ' + spText('carburant tagué', 'tagged fuel', 'مازوط سفر') : spText('Trajets longue distance', 'Long-distance trips', 'مسافات طويلة')}</small>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+// Smart Km Calculator Modal + Bilan Card
+window.smartKmState = window.smartKmState || { preset: 'thisWeek', start: '', end: '' };
+
+function applySmartKmPreset(preset) {
+  const today = L.day();
+  let start, end;
+  if (preset === 'thisWeek') { ({ start, end } = weekBoundsISO(0)); }
+  else if (preset === 'lastWeek') { ({ start, end } = weekBoundsISO(-1)); }
+  else if (preset === 'last7') { start = shiftIsoDays(today, -6); end = today; }
+  else if (preset === 'thisMonth') { start = today.slice(0, 7) + '-01'; end = today; }
+  else if (preset === 'lastMonth') {
+    const pm = L.addMonths(today.slice(0, 7) + '-01', -1).slice(0, 7);
+    const [y, m] = pm.split('-').map(Number);
+    start = pm + '-01';
+    end = `${pm}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  } else {
+    start = window.smartKmState.start || shiftIsoDays(today, -6);
+    end = window.smartKmState.end || today;
+  }
+  window.smartKmState = { preset, start, end };
+  if ($('dialog')?.open && $('form')?.dataset.mode === 'smartKm') openSmartKmModal();
+  else render();
+}
+
+function buildSmartKmResultHtml(res) {
+  if (res.precision === 'insufficient') {
+    return `<p class="muted">${spText('Ajoutez au moins 2 relevés de compteur pour estimer vos kilomètres.', 'Add at least 2 odometer readings to estimate distance.', 'سجّل على الأقل 2 قراءات للعداد باش نحسبو ليك الكيلومتراج.')}</p>`;
+  }
+  const badge = res.precision === 'exact'
+    ? `<span class="road-check-badge ok">🟢 ${spText('Exact', 'Exact', 'مضبوط 100%')}</span>`
+    : res.precision === 'interpolated'
+      ? `<span class="road-check-badge ok" style="background:rgba(37,99,235,.12);color:#2563eb">🔵 ${spText('Interpolé', 'Interpolated', 'محسوب بذكاء')}</span>`
+      : `<span class="road-check-badge warn">🟠 ${spText('Estimé', 'Estimated', 'تقديري')}</span>`;
+
+  const anchorsText = res.anchorsUsed.map(a => `${date(a.date)} (${n(a.maxKm)} km)`).join(' · ');
+  return `
+    <div class="sub-box" style="margin-top:10px;padding:12px">
+      <div class="row" style="margin-bottom:6px">
+        <small class="muted">${date(res.startDate)} → ${date(res.effectiveEnd)} (${res.days} ${spText('j', 'd', 'يوم')})</small>
+        ${badge}
+      </div>
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <strong style="font-size:28px;color:var(--green);letter-spacing:-1px">${res.precision === 'exact' ? '' : '≈ '}${n(res.estimatedKm)} km</strong>
+        <small class="muted"><b>${n(res.dailyAvg, 1)} km/${spText('j', 'd', 'يوم')}</b> · ${spText('carburant', 'fuel', 'مازوط')} ≈ <b>${money(res.estFuelCost)}</b> (${n(res.estFuelLiters, 1)} L)</small>
+      </div>
+      ${res.missingDaysAfterLast > 0 ? `<small class="val-amber" style="display:block;margin-top:6px">⚡ ${spText(`Confirmé jusqu’au ${date(res.lastAnchorDate)} : ${n(res.confirmedKm)} km · +${res.missingDaysAfterLast} j estimés au rythme ville (${n(res.cityPace, 0)} km/j).`, `Confirmed to ${date(res.lastAnchorDate)}: ${n(res.confirmedKm)} km · +${res.missingDaysAfterLast}d estimated at city pace (${n(res.cityPace, 0)} km/d).`, `المؤكد حتى ${date(res.lastAnchorDate)}: ${n(res.confirmedKm)} كم · +${res.missingDaysAfterLast} يوم تقديري حسب وتيرتك فالمدينة (${n(res.cityPace, 0)} كم/يوم).`)}</small>` : ''}
+      <small class="muted" style="display:block;margin-top:6px">📍 ${spText('Relevés utilisés', 'Readings used', 'القراءات المعتمدة')} : ${esc(anchorsText)}</small>
+    </div>
+  `;
+}
+
+function renderSmartKmCard() {
+  if (!getOdometerAnchors(data).length) return '';
+  if (!window.smartKmState.start) {
+    const w = weekBoundsISO(0);
+    window.smartKmState = { preset: 'thisWeek', start: w.start, end: w.end };
+  }
+  const st = window.smartKmState;
+  const res = estimateKmRange(data, st.start, st.end);
+  const presets = [
+    ['thisWeek', spText('Cette semaine', 'This week', 'هاد الأسبوع')],
+    ['lastWeek', spText('Semaine dernière', 'Last week', 'الأسبوع اللي فات')],
+    ['last7', spText('7 derniers jours', 'Last 7 days', 'آخر 7 أيام')],
+    ['thisMonth', spText('Ce mois', 'This month', 'هاد الشهر')],
+    ['custom', spText('Du… au…', 'Custom', 'من… إلى…')]
+  ];
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0">🎯 ${spText('Calculateur Km Intelligent', 'Smart Mileage Estimator', 'حاسبة الكيلومتراج الذكية')}</h3>
+        <button type="button" class="link" style="padding:2px 6px" onclick="openSmartKmModal()">${spText('Plein écran', 'Expand', 'تكبير')}</button>
+      </div>
+      <div class="smart-chips">
+        ${presets.map(([k, lbl]) => `<button type="button" class="smart-chip ${st.preset === k ? 'selected' : ''}" onclick="applySmartKmPreset('${k}')">${lbl}</button>`).join('')}
+      </div>
+      ${st.preset === 'custom' ? `
+        <div class="fields" style="margin-top:8px">
+          <div><label for="skmFrom">${spText('Du', 'From', 'من')}</label><input id="skmFrom" type="date" value="${st.start}" max="${L.day()}" onchange="window.smartKmState.start=this.value;render()"></div>
+          <div><label for="skmTo">${spText('Au', 'To', 'إلى')}</label><input id="skmTo" type="date" value="${st.end}" max="${L.day()}" onchange="window.smartKmState.end=this.value;render()"></div>
+        </div>
+      ` : ''}
+      ${buildSmartKmResultHtml(res)}
+    </section>
+  `;
+}
+
+function openSmartKmModal() {
+  if (!window.smartKmState.start) {
+    const w = weekBoundsISO(0);
+    window.smartKmState = { preset: 'thisWeek', start: w.start, end: w.end };
+  }
+  const st = window.smartKmState;
+  const res = estimateKmRange(data, st.start, st.end);
+  const presets = [
+    ['thisWeek', spText('Cette semaine', 'This week', 'هاد الأسبوع')],
+    ['lastWeek', spText('Semaine dernière', 'Last week', 'الأسبوع اللي فات')],
+    ['last7', spText('7 derniers jours', 'Last 7 days', 'آخر 7 أيام')],
+    ['thisMonth', spText('Ce mois', 'This month', 'هاد الشهر')],
+    ['lastMonth', spText('Mois dernier', 'Last month', 'الشهر اللي فات')]
+  ];
+  $('form').dataset.mode = 'smartKm';
+  $('formtitle').textContent = spText('Calculateur Km Intelligent', 'Smart Mileage Estimator', 'حاسبة الكيلومتراج الذكية');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Estime automatiquement vos km sur n’importe quelle période, même si vous notez votre compteur tous les 2 ou 3 jours.', 'Automatically estimates your km over any period, even if you log your odometer every 2–3 days.', 'كتحسب ليك الكيلومترات لأي فترة بغيتي، وخا تسجّل العداد غير كل يومين ولا 3 أيام.')}</p>
+    <div class="smart-chips" style="margin:10px 0">
+      ${presets.map(([k, lbl]) => `<button type="button" class="smart-chip ${st.preset === k ? 'selected' : ''}" onclick="applySmartKmPreset('${k}')">${lbl}</button>`).join('')}
+    </div>
+    <div class="fields">
+      <div><label for="skmModalFrom">${spText('Du', 'From', 'من')}</label><input id="skmModalFrom" type="date" value="${st.start}" max="${L.day()}" onchange="window.smartKmState={preset:'custom',start:this.value,end:$('skmModalTo').value};openSmartKmModal()"></div>
+      <div><label for="skmModalTo">${spText('Au', 'To', 'إلى')}</label><input id="skmModalTo" type="date" value="${st.end}" max="${L.day()}" onchange="window.smartKmState={preset:'custom',start:$('skmModalFrom').value,end:this.value};openSmartKmModal()"></div>
+    </div>
+    ${buildSmartKmResultHtml(res)}
+    <button type="button" class="secondary" style="margin-top:12px" onclick="closeForm()">${spText('Fermer', 'Close', 'إغلاق')}</button>
+  `;
+  $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+// Home Screen: Quick Odometer Bar (1-second reading)
+function renderQuickOdometerBar() {
+  const cur = currentKm();
+  return `
+    <div class="quick-odo-bar">
+      <div style="flex:1;min-width:0">
+        <small class="muted">🧭 ${spText('Relevé compteur rapide', '1-sec odometer', 'سجّل العداد فثانية')} ${cur > 0 ? '· <b>' + n(cur) + ' km</b>' : ''}</small>
+        <div class="quick-odo-row">
+          <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + 30) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
+          <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 14px;min-height:40px" onclick="quickSaveOdometer()">✓</button>
+          <button type="button" class="secondary" style="width:auto;margin-top:0;padding:8px 10px;min-height:40px" onclick="flashCompteur()" aria-label="Photo">📷</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function quickSaveOdometer() {
+  const input = $('quickOdoInput');
+  const val = Math.round(Number(input?.value || 0));
+  const cur = currentKm();
+  if (!Number.isFinite(val) || val <= 0) {
+    toast(spText('Entrez le kilométrage affiché au tableau.', 'Enter the odometer reading.', 'كتب الرقم اللي فالطابلو.'));
+    return;
+  }
+  if (cur > 0 && val < cur) {
+    toast(spText(`Le compteur doit être ≥ ${n(cur)} km.`, `Odometer must be ≥ ${n(cur)} km.`, `العداد خاصو يكون أكبر من ${n(cur)} كم.`));
+    return;
+  }
+  const prev = data.entries;
+  const entry = { id: crypto.randomUUID(), type: 'reading', date: L.day(), km: val, hasKm: true, cost: 0, note: '', photos: [] };
+  data.entries = [...data.entries, entry];
+  if (!L.valid(data) || !save()) { data.entries = prev; toast(spText('Enregistrement impossible.', 'Save failed.', 'تعذر الحفظ.')); return; }
+  const diff = cur > 0 ? (val - cur) : 0;
+  const wk = weekBoundsISO(0);
+  const wRes = estimateKmRange(data, wk.start, wk.end);
+  render();
+  toast(`✅ ${n(val)} km${diff > 0 ? ' (+' + n(diff) + ' km)' : ''} · ${spText('Semaine', 'Week', 'الأسبوع')}: ≈ ${n(wRes.estimatedKm)} km`);
+}
+
+// Home Screen: Weekly Pulse Card (clickable -> Smart Km Modal)
+function renderWeeklyPulseCard() {
+  if (getOdometerAnchors(data).length < 2) return '';
+  const wk = weekBoundsISO(0);
+  const res = estimateKmRange(data, wk.start, wk.end);
+  const wkFuel = (data.entries || []).filter(e => e.type === 'fuel' && e.date >= wk.start && e.date <= wk.end).reduce((s, e) => s + e.cost, 0);
+  return `
+    <button type="button" class="weekly-pulse-card" onclick="openSmartKmModal()">
+      <div style="text-align:start;flex:1;min-width:0">
+        <small class="muted">🗓️ ${spText('Cette semaine', 'This week', 'هاد الأسبوع')} (${date(wk.start)} → ${date(res.effectiveEnd)})</small>
+        <div style="font-weight:800;font-size:15px;margin-top:2px">
+          ${res.precision === 'exact' ? '' : '≈ '}${n(res.estimatedKm)} km
+          <span class="muted" style="font-weight:500;font-size:12px">· ${n(res.dailyAvg, 0)} km/j${wkFuel > 0 ? ' · ' + money(wkFuel) + ' ⛽' : ''}</span>
+        </div>
+      </div>
+      <span class="road-check-badge ok" style="flex:none">🎯 ${spText('Calculer', 'Period', 'حساب فترة')}</span>
+    </button>
+  `;
+}
+
+// Home Screen: 1-Tap Centre-Ville Quick Expenses with 5-second Undo
+window._lastQuickExpense = window._lastQuickExpense || null;
+
+function quickLogCityExpense(type, amount, label) {
+  const prev = data.entries;
+  const entry = {
+    id: crypto.randomUUID(),
+    type,
+    date: L.day(),
+    km: 0,
+    hasKm: false,
+    cost: Number(amount),
+    note: label,
+    photos: []
+  };
+  data.entries = [...data.entries, entry];
+  if (!L.valid(data) || !save()) { data.entries = prev; toast(spText('Enregistrement impossible.', 'Save failed.', 'تعذر الحفظ.')); return; }
+  window._lastQuickExpense = { id: entry.id, label, amount, expiresAt: Date.now() + 8000 };
+  render();
+  toast(`✓ ${label} (${money(amount)}) ${spText('ajouté !', 'logged!', 'تسجّل!')}`);
+  setTimeout(() => {
+    if (window._lastQuickExpense?.id === entry.id) {
+      window._lastQuickExpense = null;
+      render();
+    }
+  }, 8100);
+}
+
+function undoLastQuickExpense() {
+  const q = window._lastQuickExpense;
+  if (!q) return;
+  const prev = data.entries;
+  data.entries = data.entries.filter(e => e.id !== q.id);
+  window._lastQuickExpense = null;
+  if (!L.valid(data) || !save()) { data.entries = prev; return; }
+  render();
+  toast(spText('Annulé.', 'Undone.', 'تم التراجع.'));
+}
+
+function renderUndoQuickExpenseBar() {
+  const q = window._lastQuickExpense;
+  if (!q || Date.now() > q.expiresAt) return '';
+  return `
+    <div class="undo-quick-bar">
+      <span>✓ ${esc(q.label)} · <b>${money(q.amount)}</b></span>
+      <button type="button" class="link danger" style="padding:2px 6px" onclick="undoLastQuickExpense()">↩ ${spText('Annuler', 'Undo', 'تراجع')}</button>
+    </div>
+  `;
+}
+
+// Home Screen: Soft Diesel City FAP / EGR Tip (after 21 days of city-only driving)
+function renderDieselFapTip() {
+  const isDiesel = ((data.vehicle?.fuel || '') + ' ' + (data.vehicle?.name || '')).toLowerCase().includes('diesel') || ((data.vehicle?.fuel || '').toLowerCase().includes('gasoil'));
+  if (!isDiesel) return '';
+  try {
+    const snooze = Number(localStorage.getItem('autocarnet-fap-snooze') || 0);
+    if (snooze > Date.now()) return '';
+  } catch (e) {}
+  const pace = computeMedianCityDailyKm(data);
+  if (pace.totalDays < 14) return '';
+  const today = L.day();
+  const daysSinceVoyage = pace.lastVoyageDate ? (L.days(pace.lastVoyageDate, today) - 1) : pace.totalDays;
+  if (daysSinceVoyage < 21) return '';
+  return `
+    <div class="fap-tip-banner">
+      <div style="flex:1">
+        <b>💨 ${spText('Conseil Diesel Ville (FAP / EGR)', 'City Diesel Tip (DPF / EGR)', 'نصيحة ديزل المدينة (FAP / EGR)')}</b>
+        <small>${spText(`${daysSinceVoyage} jours en ville sans autoroute. Un trajet de 20 min à ~2 500 tr/min aide à garder le FAP et la vanne EGR propres.`, `${daysSinceVoyage} days of city-only driving. A 20-min highway drive keeps your DPF & EGR clean.`, `دازو ${daysSinceVoyage} يوم غير فالمدينة بلا طريق سريعة. 20 دقيقة فلوطوروت كتعاون تنقّي الـ FAP و EGR وتحافظ على الموطور.`)}</small>
+      </div>
+      <button type="button" class="link" style="padding:4px 6px" onclick="localStorage.setItem('autocarnet-fap-snooze',String(Date.now()+10*86400000));render()" aria-label="OK">✕</button>
     </div>
   `;
 }

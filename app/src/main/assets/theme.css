@@ -116,3 +116,6 @@ html[data-theme=dark] .provision-card{background:#122b26;border-color:#348269}
 html[data-theme=dark] .recurring-nudge{background:#122938;border-color:#2d6380;color:#bce3f7}
 html[data-theme=dark] .backup-nudge{background:#382b15;border-color:#8a6523;color:#f5d599}
 html[data-theme=dark] .autonomy-pill{background:#142530;border-color:#2d4352;color:#dce8f0}
+html[data-theme=dark] .quick-odo-bar,html[data-theme=dark] .weekly-pulse-card{background:#162835;border-color:#304552;color:#e4edf4}
+html[data-theme=dark] .undo-quick-bar{background:#16382d;border-color:#2e6b5b;color:#b2f0d5}
+html[data-theme=dark] .fap-tip-banner{background:#122938;border-color:#2d6380;color:#bce3f7}

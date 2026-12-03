@@ -163,4 +163,32 @@ assert.ok(prov.totalMonthly > 450); // includes subscriptions + recurringBills
 assert.ok(prov.rows.some(r => r.label === 'Garage mensuel' && r.monthly === 50));
 const stInsight = computeSmartStations();
 assert.equal(stInsight.cheapest.name, 'Afriquia');
-console.log('Morocco, Dashboard KM Tracker, v3.14–v3.18 tests passed (TCO, Provision, Stations, Recurring Bills)!');
+
+// 9. Tests v3.19 (Intelligent Km Estimator, City vs Voyage, Median Pace, Subscriptions Banner & Assistant)
+const kmData = L.blank();
+kmData.vehicle.baselineDate = '2026-11-01';
+kmData.vehicle.baselineKm = 60000;
+kmData.entries = [
+  { id: 'r1', type: 'reading', date: '2026-11-04', km: 60090, hasKm: true, cost: 0, note: '' }, // 30 km/j city
+  { id: 'r2', type: 'reading', date: '2026-11-07', km: 60180, hasKm: true, cost: 0, note: '' }, // 30 km/j city
+  { id: 'r3', type: 'fuel', date: '2026-11-09', km: 60780, hasKm: true, cost: 400, liters: 25, full: true, note: 'Voyage' }, // +600 km voyage spike!
+  { id: 'r4', type: 'reading', date: '2026-11-12', km: 60870, hasKm: true, cost: 0, note: '' }  // 30 km/j city
+];
+const pace = computeMedianCityDailyKm(kmData);
+assert.equal(Math.round(pace.cityDailyKm), 30); // voyage spike ignored in city pace!
+const exactEst = estimateKmRange(kmData, '2026-11-04', '2026-11-07');
+assert.equal(exactEst.precision, 'exact');
+assert.equal(exactEst.estimatedKm, 90);
+const interpEst = estimateKmRange(kmData, '2026-11-02', '2026-11-06');
+assert.equal(interpEst.precision, 'interpolated');
+assert.equal(interpEst.estimatedKm, 120); // 4 days * 30 km/day
+const cvSplit = computeCityVsVoyage(kmData, '2026-11-01', '2026-11-12');
+assert.equal(cvSplit.cityKm, 270);
+assert.equal(cvSplit.voyageKm, 600);
+global.data = kmData;
+global.data.subscriptions = [{ id: 'sub-p', kind: 'parking', title: 'Parking mensuel', amount: 50, startDate: '2026-11-01', enabled: true }];
+assert.equal(getPendingRecurringBills('2026-12').some(x => x.id === 'sub-p'), true);
+const astRange = AL.answer(kmData, 'chhal dert mn 02/11 l 06/11', '2026-11');
+assert.equal(astRange.context.intent, 'smartKm');
+assert.ok(astRange.facts.some(f => f.value.includes('120')));
+console.log('Morocco, Dashboard KM Tracker, v3.14–v3.19 tests passed (TCO, Provision, Stations, Smart Km, City/Voyage)!');
