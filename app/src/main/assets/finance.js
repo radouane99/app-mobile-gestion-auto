@@ -176,15 +176,17 @@ function renderFinance() {
     ${buildFinanceDonut(s.rows)}
 
     ${typeof renderSmartKmCard === 'function' ? renderSmartKmCard() : ''}
+    ${typeof renderMonthlyHeatmapCard === 'function' ? renderMonthlyHeatmapCard(s.start.slice(0, 7)) : ''}
+    ${typeof renderMonthVsPrevCard === 'function' ? renderMonthVsPrevCard(s.end.slice(0, 7)) : ''}
     ${typeof renderCityVsVoyageCard === 'function' ? renderCityVsVoyageCard(s.start, s.end) : ''}
     ${typeof renderMonthlyProvisionCard === 'function' ? renderMonthlyProvisionCard() : ''}
     ${typeof renderUpcoming90DaysCard === 'function' ? renderUpcoming90DaysCard() : ''}
     ${typeof renderSmartStationInsight === 'function' ? renderSmartStationInsight() : ''}
 
-    <div class="quick" style="grid-template-columns:${s.pdfPeriod ? '1fr 1fr 1fr' : '1fr 1fr'};gap:8px;margin-top:14px">
-      ${s.pdfPeriod ? `<button type="button" class="secondary" style="margin-top:0;text-align:center" onclick="financePdf('${s.pdfPeriod}')">📄 PDF</button>` : ''}
-      <button type="button" class="secondary" style="margin-top:0;text-align:center" onclick="exportRangeCsv('${s.start}','${s.end}')">📊 Excel</button>
-      <button type="button" class="primary btn-whatsapp" style="margin-top:0;text-align:center" onclick="shareTcoWhatsApp({start:'${s.start}',end:'${s.end}',allocated:${s.allocated},paid:${s.paid},perMonth:${s.perMonth},perDay:${s.perDay},km:${s.km},perKm:${s.perKm === null ? 'null' : s.perKm}})">💬 WhatsApp</button>
+    <div class="quick" style="grid-template-columns:repeat(${s.pdfPeriod ? 3 : 2},minmax(0,1fr));gap:8px;margin-top:14px">
+      ${s.pdfPeriod ? `<button type="button" class="secondary" style="margin-top:0;text-align:center;min-width:0;padding:10px 6px" onclick="financePdf('${s.pdfPeriod}')">📄 PDF</button>` : ''}
+      <button type="button" class="secondary" style="margin-top:0;text-align:center;min-width:0;padding:10px 6px" onclick="exportRangeCsv('${s.start}','${s.end}')">📊 Excel</button>
+      <button type="button" class="primary btn-whatsapp" style="margin-top:0;text-align:center;min-width:0;padding:10px 6px" onclick="shareTcoWhatsApp({start:'${s.start}',end:'${s.end}',allocated:${s.allocated},paid:${s.paid},perMonth:${s.perMonth},perDay:${s.perDay},km:${s.km},perKm:${s.perKm === null ? 'null' : s.perKm}})">💬 WhatsApp</button>
     </div>
 
     <h2 style="margin-top:22px">${ft('Détail par catégorie', 'Breakdown by category', 'التفاصيل حسب الفئة')}</h2>

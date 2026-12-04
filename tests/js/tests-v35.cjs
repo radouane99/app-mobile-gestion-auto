@@ -214,4 +214,13 @@ assert.ok(trip.directTotal > 40 && trip.fullTotal >= trip.directTotal);
 global.data = tcoData;
 const stSav = computeSmartStations();
 assert.ok(stSav.minPrice < stSav.maxPrice && stSav.savedVsMax >= 10);
-console.log('Morocco, Dashboard KM Tracker, v3.14–v3.21 tests passed (Cockpit, Direct Reply, Trip Cost, Station Savings)!');
+
+// 12. Tests v3.22 (Month-vs-Prev Comparison, Smart Mechanic Sheet & Home Layout Prefs)
+const cmpM = computeMonthVsPrev(tcoData, '2026-02');
+assert.equal(cmpM.curYm, '2026-02');
+assert.equal(cmpM.prevYm, '2026-01');
+assert.ok(cmpM.cur.fuel >= 900);
+const mech = buildSmartMechanicSummary();
+assert.ok(mech && Array.isArray(mech.watchItems) && mech.specOil.length > 0);
+assert.equal(getHomeLayoutPrefs().gauge, true);
+console.log('Morocco, Dashboard KM Tracker, v3.14–v3.22 tests passed (Heatmap, Month-vs-Prev, SOS, Mechanic Sheet, Home Customizer)!');

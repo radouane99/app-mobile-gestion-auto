@@ -2718,3 +2718,338 @@ function openTripCostModal() {
   $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
   if (!$('dialog').open) $('dialog').showModal();
 }
+
+// ===========================================================================
+// 19. V3.22 PRO SUITE: HEATMAP CALENDRIER + MOIS vs M-1 + SOS + MÉCANICIEN + ACCUEIL
+// ===========================================================================
+function getHomeLayoutPrefs() {
+  const def = { gauge: true, quickOdo: true, weeklyCockpit: true, lastFuel: true, magicBar: true, countdown: true, tips: true };
+  try {
+    const raw = localStorage.getItem('autocarnet-home-layout');
+    if (raw) return { ...def, ...JSON.parse(raw) };
+  } catch (e) {}
+  return def;
+}
+
+function openCustomizeHomeModal() {
+  const cfg = getHomeLayoutPrefs();
+  const rows = [
+    ['gauge', '⛽ ' + spText('Jauge Réservoir Virtuelle', 'Virtual Fuel Gauge', 'عدّاد المازوط الحي (Gauge)')],
+    ['quickOdo', '🧭 ' + spText('Relevé compteur 1 seconde', '1-sec Odometer Bar', 'خانة تسجيل العداد فثانية')],
+    ['weeklyCockpit', '📈 ' + spText('Cockpit Semaine & Sparkline', 'Weekly Cockpit & Sparkline', 'بطاقة الأسبوع والمنحنى + Eco-Score')],
+    ['lastFuel', '⛽ ' + spText('Bandeau Dernier plein', 'Last Fuel Pill', 'شريط آخر تعميرة مازوط')],
+    ['magicBar', '🎤 ' + spText('Barre vocale & 1-clic (5/10/30 DH)', 'Voice & 1-tap City Bar', 'شريط الصوت وأزرار 5/10/30 DH')],
+    ['countdown', '⏳ ' + spText('Tableau Échéances en direct', 'Live Maintenance Countdown', 'العدّاد التنازلي للفيدانج والوثائق')],
+    ['tips', '💡 ' + spText('Conseils saisonniers & FAP', 'Seasonal & Diesel FAP Tips', 'نصائح الموسم و FAP ديزل')]
+  ];
+  $('form').dataset.mode = 'customizeHome';
+  $('formtitle').textContent = spText('Personnaliser mon Accueil', 'Customize Home Screen', 'تخصيص الصفحة الرئيسية');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Activez ou masquez les blocs de votre écran d’accueil pour garder une interface légère selon vos besoins.', 'Toggle Home screen cards on or off to keep your dashboard clean and tailored.', 'فعّل أو خبي البطاقات اللي بغيتي باش تبقى الصفحة الرئيسية خفيفة ومرتّبة على ذوقك.')}</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin:12px 0">
+      ${rows.map(([k, lbl]) => `
+        <label class="sub-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;margin:0">
+          <span style="font-size:13px;font-weight:600">${lbl}</span>
+          <input type="checkbox" data-hl-key="${k}" ${cfg[k] !== false ? 'checked' : ''} style="width:20px;height:20px;min-height:20px;margin:0;flex:none">
+        </label>
+      `).join('')}
+    </div>
+    <button type="submit" class="primary">✓ ${spText('Appliquer', 'Apply', 'تطبيق')}</button>
+  `;
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const next = { ...cfg };
+    $('form').querySelectorAll('[data-hl-key]').forEach(el => { next[el.dataset.hlKey] = !!el.checked; });
+    try { localStorage.setItem('autocarnet-home-layout', JSON.stringify(next)); } catch (e) {}
+    closeForm();
+    render();
+    toast('✓ ' + spText('Accueil personnalisé.', 'Home updated.', 'تم تخصيص الصفحة الرئيسية.'));
+  };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+// 19B. Comparaison Ce Mois vs Mois Dernier
+function computeMonthVsPrev(d, ym) {
+  const src = d || data;
+  const targetYm = ym || L.day().slice(0, 7);
+  const prevYm = L.addMonths(targetYm + '-01', -1).slice(0, 7);
+  const bounds = m => {
+    const [y, mo] = m.split('-').map(Number);
+    const last = String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0');
+    return { start: `${m}-01`, end: `${m}-${last}` };
+  };
+  const bCur = bounds(targetYm), bPrev = bounds(prevYm);
+  const rCur = FinanceLogic.range(src, bCur.start, bCur.end);
+  const rPrev = FinanceLogic.range(src, bPrev.start, bPrev.end);
+  const kmCur = estimateKmRange(src, bCur.start, bCur.end).estimatedKm;
+  const kmPrev = estimateKmRange(src, bPrev.start, bPrev.end).estimatedKm;
+  const fuelCur = (rCur.rows.find(r => r.type === 'fuel')?.paid) || 0;
+  const fuelPrev = (rPrev.rows.find(r => r.type === 'fuel')?.paid) || 0;
+  const pct = (a, b) => b > 0 ? Math.round(((a - b) / b) * 100) : null;
+  return {
+    curYm: targetYm, prevYm,
+    cur: { allocated: rCur.allocated, paid: rCur.paid, fuel: fuelCur, km: kmCur, perKm: kmCur > 0 ? rCur.allocated / kmCur : null },
+    prev: { allocated: rPrev.allocated, paid: rPrev.paid, fuel: fuelPrev, km: kmPrev, perKm: kmPrev > 0 ? rPrev.allocated / kmPrev : null },
+    deltaAllocPct: pct(rCur.allocated, rPrev.allocated),
+    deltaFuelPct: pct(fuelCur, fuelPrev),
+    deltaKmPct: pct(kmCur, kmPrev)
+  };
+}
+
+function renderMonthVsPrevCard(ym) {
+  const cmp = computeMonthVsPrev(data, ym);
+  if (cmp.cur.allocated <= 0 && cmp.prev.allocated <= 0) return '';
+  const pill = (p, invertGood = true) => {
+    if (p === null) return '';
+    const good = invertGood ? p <= 0 : p >= 0;
+    return `<span class="cockpit-delta ${good ? 'ok' : 'warn'}" style="padding:2px 7px;font-size:10.5px"><bdi dir="ltr">${p <= 0 ? '▼' : '▲'} ${p > 0 ? '+' : ''}${p}%</bdi></span>`;
+  };
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:10px;gap:8px">
+        <h3 style="margin:0">📊 ${spText('Mois vs Mois précédent', 'This Month vs Last Month', 'مقارنة هاد الشهر بالشهر اللي فات')}</h3>
+        <small class="muted"><bdi dir="ltr">${cmp.curYm} vs ${cmp.prevYm}</bdi></small>
+      </div>
+      <div class="cmp-grid">
+        <div class="cockpit-stat-box">
+          <div class="row" style="gap:4px"><small class="muted">${spText('Coût réel', 'Real cost', 'التكلفة الحقيقية')}</small>${pill(cmp.deltaAllocPct, true)}</div>
+          <bdi dir="ltr" style="font-size:15px;font-weight:800">${money(cmp.cur.allocated)}</bdi>
+          <small class="muted">${spText('Avant', 'Prev', 'قبل')}: <bdi dir="ltr">${money(cmp.prev.allocated)}</bdi></small>
+        </div>
+        <div class="cockpit-stat-box">
+          <div class="row" style="gap:4px"><small class="muted">⛽ ${spText('Carburant', 'Fuel', 'المازوط')}</small>${pill(cmp.deltaFuelPct, true)}</div>
+          <bdi dir="ltr" style="font-size:15px;font-weight:800">${money(cmp.cur.fuel)}</bdi>
+          <small class="muted">${spText('Avant', 'Prev', 'قبل')}: <bdi dir="ltr">${money(cmp.prev.fuel)}</bdi></small>
+        </div>
+        <div class="cockpit-stat-box">
+          <div class="row" style="gap:4px"><small class="muted">🛣️ ${spText('Distance', 'Distance', 'المسافة')}</small>${pill(cmp.deltaKmPct, false)}</div>
+          <bdi dir="ltr" style="font-size:15px;font-weight:800">${n(cmp.cur.km)} km</bdi>
+          <small class="muted">${spText('Avant', 'Prev', 'قبل')}: <bdi dir="ltr">${n(cmp.prev.km)} km</bdi></small>
+        </div>
+        <div class="cockpit-stat-box">
+          <small class="muted">⚡ ${spText('Coût / km', 'Cost / km', 'درهم / كم')}</small>
+          <bdi dir="ltr" style="font-size:15px;font-weight:800">${cmp.cur.perKm !== null ? n(cmp.cur.perKm, 2) + ' DH/km' : '—'}</bdi>
+          <small class="muted">${spText('Avant', 'Prev', 'قبل')}: <bdi dir="ltr">${cmp.prev.perKm !== null ? n(cmp.prev.perKm, 2) + ' DH/km' : '—'}</bdi></small>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+// 19C. Calendrier Visuel Heatmap (1 -> 31)
+window.heatmapState = window.heatmapState || { ym: '', selectedDay: '' };
+
+function shiftHeatmapMonth(delta) {
+  const cur = window.heatmapState.ym || L.day().slice(0, 7);
+  window.heatmapState = { ym: L.addMonths(cur + '-01', delta).slice(0, 7), selectedDay: '' };
+  render();
+}
+
+function selectHeatmapDay(iso) {
+  window.heatmapState.selectedDay = window.heatmapState.selectedDay === iso ? '' : iso;
+  render();
+}
+
+function renderMonthlyHeatmapCard(defaultYm) {
+  const today = L.day();
+  if (!window.heatmapState.ym) window.heatmapState.ym = defaultYm || today.slice(0, 7);
+  const ym = window.heatmapState.ym;
+  const [y, m] = ym.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstDow = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // Mon=0
+  const startIso = `${ym}-01`, endIso = `${ym}-${String(daysInMonth).padStart(2, '0')}`;
+  const dailyMap = new Map();
+  for (const x of computeDailyKmBreakdown(data, startIso, endIso > today ? today : endIso)) {
+    dailyMap.set(x.date, x);
+  }
+  const byDayEntries = new Map();
+  for (const e of (data.entries || [])) {
+    if (!e.date || !e.date.startsWith(ym)) continue;
+    if (!byDayEntries.has(e.date)) byDayEntries.set(e.date, []);
+    byDayEntries.get(e.date).push(e);
+  }
+  const loc = window.appLanguage === 'ar' ? 'ar-MA' : window.appLanguage === 'en' ? 'en-US' : 'fr-FR';
+  const monthLabel = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString(loc, { month: 'long', year: 'numeric' });
+  const dayNames = window.appLanguage === 'ar' ? ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'] : window.appLanguage === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  const cells = [];
+  for (let i = 0; i < firstDow; i++) cells.push('<div class="hm-cell hm-empty"></div>');
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${ym}-${String(d).padStart(2, '0')}`;
+    const info = dailyMap.get(iso);
+    const list = byDayEntries.get(iso) || [];
+    const hasFuel = list.some(e => e.type === 'fuel');
+    const hasSpend = list.some(e => e.type !== 'fuel' && e.cost > 0);
+    const km = info?.km || 0;
+    const lvl = iso > today ? 'future' : km >= 110 ? 'voyage' : km >= 45 ? 'high' : km > 0 ? 'city' : 'none';
+    const sel = window.heatmapState.selectedDay === iso ? ' selected' : '';
+    cells.push(`
+      <button type="button" class="hm-cell hm-${lvl}${sel}" onclick="selectHeatmapDay('${iso}')" ${iso > today ? 'disabled' : ''}>
+        <span class="hm-num">${d}</span>
+        ${(hasFuel || hasSpend) ? `<span class="hm-dots">${hasFuel ? '<i class="hm-d-fuel"></i>' : ''}${hasSpend ? '<i class="hm-d-exp"></i>' : ''}</span>` : ''}
+      </button>
+    `);
+  }
+
+  let detailHtml = '';
+  const selIso = window.heatmapState.selectedDay;
+  if (selIso && selIso.startsWith(ym)) {
+    const dInfo = dailyMap.get(selIso);
+    const dList = byDayEntries.get(selIso) || [];
+    detailHtml = `
+      <div class="sub-box" style="margin-top:10px;padding:10px 12px">
+        <div class="row" style="margin-bottom:4px">
+          <b>📅 ${date(selIso)}</b>
+          ${dInfo ? `<bdi dir="ltr" class="val-green" style="font-weight:800">${dInfo.mode === 'exact' ? '' : '≈ '}${dInfo.km} km · ${dInfo.cost} DH</bdi>` : '<small class="muted">—</small>'}
+        </div>
+        ${dList.length ? dList.map(e => `
+          <div class="row" style="font-size:12px;margin-top:4px;gap:6px">
+            <span>${esc(labels[e.type] || e.type)}${e.note ? ' · ' + esc(e.note) : ''}</span>
+            <bdi dir="ltr"><b>${e.cost > 0 ? money(e.cost) : (e.hasKm !== false && e.km > 0 ? n(e.km) + ' km' : '—')}</b></bdi>
+          </div>
+        `).join('') : `<small class="muted">${spText('Aucune opération saisie ce jour (distance estimée entre relevés).', 'No entry logged on this day (distance interpolated).', 'ما تسجّلات حتى عملية فهاد النهار (المسافة محسوبة بين القراءات).')}</small>`}
+      </div>
+    `;
+  }
+
+  return `
+    <section class="card" style="margin-top:14px">
+      <div class="row" style="margin-bottom:8px;gap:6px">
+        <h3 style="margin:0">📅 ${spText('Calendrier Conduite & Dépenses', 'Driving & Spending Heatmap', 'روزنامة القيادة والمصاريف')}</h3>
+        <div style="display:flex;align-items:center;gap:4px">
+          <button type="button" class="link" style="padding:2px 8px" onclick="shiftHeatmapMonth(-1)">‹</button>
+          <small style="font-weight:700;text-transform:capitalize">${esc(monthLabel)}</small>
+          <button type="button" class="link" style="padding:2px 8px" onclick="shiftHeatmapMonth(1)">›</button>
+        </div>
+      </div>
+      <div class="hm-weekdays">${dayNames.map(dn => `<span>${dn}</span>`).join('')}</div>
+      <div class="hm-grid">${cells.join('')}</div>
+      <div class="hm-legend">
+        <span><i class="hm-sw hm-city"></i> ${spText('Ville', 'City', 'مدينة')}</span>
+        <span><i class="hm-sw hm-voyage"></i> ${spText('Voyage', 'Trip', 'سفر')}</span>
+        <span><i class="hm-d-fuel"></i> ${spText('Carburant', 'Fuel', 'مازوط')}</span>
+        <span><i class="hm-d-exp"></i> ${spText('Dépense', 'Expense', 'مصروف')}</span>
+      </div>
+      ${detailHtml}
+    </section>
+  `;
+}
+
+// 19D. Carte Urgence Route (SOS Panne / Accident + GPS WhatsApp)
+function dialNumberSafe(num) {
+  const clean = String(num || '').replace(/[^+0-9]/g, '');
+  if (!clean) return;
+  if (window.Android?.dial) Android.dial(clean);
+  else window.location.href = 'tel:' + clean;
+}
+
+function shareSosLocationWhatsApp() {
+  const veh = `${data.vehicle?.name || 'Ma voiture'}${data.vehicle?.plate ? ' (' + data.vehicle.plate + ')' : ''}`;
+  const sendWithCoords = (lat, lng) => {
+    const mapUrl = (lat && lng) ? `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}` : '';
+    const msg = mapUrl
+      ? `🚨 *SOS Panne / Assistance AutoCarnet*\n🚗 ${veh}\n📍 Ma position GPS exacte :\n${mapUrl}`
+      : `🚨 *SOS Panne / Assistance AutoCarnet*\n🚗 ${veh}\n⚠️ Besoin d’aide sur la route (position GPS indisponible).`;
+    if (window.Android?.shareText) Android.shareText(msg, 'SOS AutoCarnet');
+    else window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(msg), '_blank');
+  };
+  if (navigator.geolocation) {
+    toast(spText('Recherche de votre position GPS…', 'Finding GPS location…', 'جاري تحديد موقعك GPS…'));
+    navigator.geolocation.getCurrentPosition(
+      pos => sendWithCoords(pos.coords.latitude, pos.coords.longitude),
+      () => sendWithCoords(null, null),
+      { enableHighAccuracy: true, timeout: 6000 }
+    );
+  } else {
+    sendWithCoords(null, null);
+  }
+}
+
+function openSosRouteModal() {
+  let savedAssist = '';
+  try { savedAssist = localStorage.getItem('autocarnet-sos-assist') || data.assistance?.phone || ''; } catch (e) {}
+  $('form').dataset.mode = 'sosRoute';
+  $('formtitle').textContent = '🚨 ' + spText('Urgence Route (SOS Panne / Accident)', 'Roadside SOS Emergency', 'طوارئ الطريق (بانة / حادثة)');
+  $('form').innerHTML = `
+    <button type="button" class="primary btn-whatsapp" style="margin-top:0" onclick="shareSosLocationWhatsApp()">📍 ${spText('Envoyer ma position GPS sur WhatsApp', 'Share exact GPS on WhatsApp', 'صيفط موقعي GPS فواتساب دابا')}</button>
+    <div class="sos-grid" style="margin-top:12px">
+      <button type="button" class="sos-call-btn" onclick="dialNumberSafe('19')"><span>👮 ${spText('Police', 'Police', 'الشرطة')}</span><b dir="ltr">19</b></button>
+      <button type="button" class="sos-call-btn" onclick="dialNumberSafe('177')"><span>🛡️ ${spText('Gendarmerie', 'Gendarmerie', 'الدرك الملكي')}</span><b dir="ltr">177</b></button>
+      <button type="button" class="sos-call-btn" onclick="dialNumberSafe('15')"><span>🚑 ${spText('Pompiers / SAMU', 'Ambulance', 'الوقاية المدنية')}</span><b dir="ltr">15</b></button>
+      <button type="button" class="sos-call-btn" onclick="dialNumberSafe('5050')"><span>🛣️ ${spText('Autoroutes ADM', 'ADM Highway', 'طرق السيارة')}</span><b dir="ltr">5050</b></button>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <label for="sosAssistPhone">🚚 ${spText('Numéro Assistance / Dépannage (Assurance)', 'Insurance Towing / Assistance Phone', 'رقم التأمين / الديپاناج ديالك')}</label>
+      <div class="quick-odo-row">
+        <input id="sosAssistPhone" type="tel" value="${esc(savedAssist)}" placeholder="Ex. 0522XXXXXX" onchange="try{localStorage.setItem('autocarnet-sos-assist',this.value.trim())}catch(e){}">
+        <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 14px;min-height:40px" onclick="const v=$('sosAssistPhone').value.trim();try{localStorage.setItem('autocarnet-sos-assist',v)}catch(e){};if(v)dialNumberSafe(v);else toast('${spText('Entrez le numéro d’assistance.', 'Enter assistance number.', 'كتب رقم الديپاناج.')}')">📞</button>
+      </div>
+    </div>
+    <div class="quick" style="grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+      <button type="button" class="secondary" style="margin-top:0" onclick="closeForm();navigate('accidentReport')">🚨 ${spText('Constat', 'Accident', 'معاينة الحادثة')}</button>
+      <button type="button" class="secondary" style="margin-top:0" onclick="closeForm();navigate('dashLights')">⚠️ ${spText('Voyants', 'Warning lights', 'أضواء الطابلو')}</button>
+    </div>
+    <button type="button" class="link" style="display:block;margin:10px auto 0" onclick="closeForm()">${spText('Fermer', 'Close', 'إغلاق')}</button>
+  `;
+  $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+// 19E. Fiche Mécanicien Intelligente (préparer le prochain passage garage)
+function buildSmartMechanicSummary() {
+  const km = currentKm();
+  const board = buildMaintenanceCountdownItems();
+  const watchItems = board.filter(x => ['oil', 'part-fuelfilter', 'part-brakes'].includes(x.id) || x.id.startsWith('tires') || x.status === 'due' || x.status === 'warn');
+  const recentServices = L.sorted(data).filter(e => ['oil', 'tires', 'repair', 'brakes', 'fuelfilter', 'battery', 'distribution'].includes(e.type) && e.cost > 0).slice(-4).reverse();
+  const specOil = data.vehicleSpecs?.oil || (data.historicalRecords || []).map(h => h.text || '').join(' ').match(/\b\d+W\d+\b/i)?.[0] || '5W30';
+  return { km, watchItems, recentServices, specOil };
+}
+
+function shareSmartMechanicWhatsApp() {
+  const s = buildSmartMechanicSummary();
+  const lines = [
+    `🔧 *Fiche Entretien AutoCarnet*`,
+    `🚗 *Véhicule* : ${data.vehicle?.name || 'Ma voiture'} (${data.vehicle?.plate || '—'})`,
+    `🧭 *Compteur actuel* : ${n(s.km)} km · Huile : ${s.specOil}`,
+    '',
+    `📋 *Points à vérifier / faire au garage* :`,
+    ...s.watchItems.map(it => `• ${it.status === 'due' ? '🔴' : it.status === 'warn' ? '🟠' : '🟢'} ${it.title} — ${it.mainRight} (${it.sub})`)
+  ];
+  const txt = lines.join('\n');
+  if (window.Android?.shareText) Android.shareText(txt, 'Fiche Mécanicien AutoCarnet');
+  else window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(txt), '_blank');
+}
+
+function openSmartMechanicModal() {
+  const s = buildSmartMechanicSummary();
+  $('form').dataset.mode = 'smartMechanic';
+  $('formtitle').textContent = '🔧 ' + spText('Fiche Mécanicien Intelligente', 'Smart Mechanic Visit Sheet', 'ورقة الميكانيسيان الذكية');
+  $('form').innerHTML = `
+    <div class="sub-box" style="margin-bottom:10px">
+      <b>🚗 ${esc(data.vehicle?.name || 'Ma voiture')}</b> <small class="muted">${esc(data.vehicle?.plate || '')}</small>
+      <div style="margin-top:4px;font-size:12.5px">🧭 <bdi dir="ltr"><b>${n(s.km)} km</b></bdi> · 🛢️ ${spText('Huile', 'Oil', 'الزيت')}: <bdi dir="ltr"><b>${esc(s.specOil)}</b></bdi></div>
+    </div>
+    <h3 style="margin:8px 0 6px">📋 ${spText('À vérifier lors du prochain passage', 'Checklist for next garage visit', 'شنو تراقب فالزيارة الجاية للكاراج')}</h3>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${s.watchItems.map(it => `
+        <div class="countdown-item st-${it.status}">
+          <div class="row" style="gap:6px">
+            <b style="font-size:13px">${esc(it.title)}</b>
+            <span class="road-check-badge ${it.status}">${esc(it.mainRight)}</span>
+          </div>
+          <small class="muted" style="display:block;margin-top:3px">${esc(it.sub)}</small>
+        </div>
+      `).join('')}
+    </div>
+    ${s.recentServices.length ? `
+      <h3 style="margin:12px 0 6px">💰 ${spText('Derniers prix payés (repères)', 'Recent service prices paid', 'آخر أثمنة خلّصتيهم (مرجع ليك)')}</h3>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        ${s.recentServices.map(e => `<div class="sub-box row" style="font-size:12px"><span>${date(e.date)} · ${esc(labels[e.type] || e.type)}${e.note ? ' (' + esc(e.note) + ')' : ''}</span><bdi dir="ltr"><b>${money(e.cost)}</b></bdi></div>`).join('')}
+      </div>
+    ` : ''}
+    <button type="button" class="primary btn-whatsapp" style="margin-top:12px" onclick="shareSmartMechanicWhatsApp()">💬 ${spText('Envoyer au mécanicien (WhatsApp)', 'Share with mechanic (WhatsApp)', 'صيفطها للميكانيسيان فواتساب')}</button>
+    <button type="button" class="secondary" onclick="closeForm()">${spText('Fermer', 'Close', 'إغلاق')}</button>
+  `;
+  $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
+  if (!$('dialog').open) $('dialog').showModal();
+}

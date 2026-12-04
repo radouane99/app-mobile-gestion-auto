@@ -32,21 +32,25 @@ function renderBeginner(){
     $('add').style.display='none';
     const main=$('main'),car=$('homeVehicle')?.firstElementChild,follow=$('homeFollowup'),recent=$('homeRecent')?.firstElementChild;
     const selectedMonth=L.day().slice(0,7),spent=data.entries.filter(e=>e.date.startsWith(selectedMonth)).reduce((a,e)=>a+e.cost,0);
+    const hl=typeof getHomeLayoutPrefs==='function'?getHomeLayoutPrefs():{gauge:true,quickOdo:true,weeklyCockpit:true,lastFuel:true,magicBar:true,countdown:true,tips:true};
     main.innerHTML=`
-      <div class="row" style="margin-bottom:10px">
+      <div class="row" style="margin-bottom:10px;gap:6px">
         <h1 style="margin:0">${easyWords('Ma voiture, simplement','My car, made simple','سيارتي ببساطة')}</h1>
-        ${typeof openGarageSwitcherModal==='function'?`<button type="button" class="garage-switch-pill" onclick="openGarageSwitcherModal()">${uiIcon('car')} ${data.garage?.profiles?.length>1?data.garage.profiles.length+' ':''}${easyWords('Voitures','Cars','السيارات')}</button>`:''}
+        <div style="display:flex;gap:6px;align-items:center">
+          ${typeof openCustomizeHomeModal==='function'?`<button type="button" class="garage-switch-pill" style="padding:5px 9px" onclick="openCustomizeHomeModal()" aria-label="Personnaliser">🎛️</button>`:''}
+          ${typeof openGarageSwitcherModal==='function'?`<button type="button" class="garage-switch-pill" onclick="openGarageSwitcherModal()">${uiIcon('car')} ${data.garage?.profiles?.length>1?data.garage.profiles.length+' ':''}${easyWords('Voitures','Cars','السيارات')}</button>`:''}
+        </div>
       </div>
       ${typeof renderParkingTimerBanner==='function'?renderParkingTimerBanner():''}
       ${typeof renderBackupNudgeBanner==='function'?renderBackupNudgeBanner():''}
       ${typeof renderRecurringDueBanner==='function'?renderRecurringDueBanner(selectedMonth):''}
       ${typeof renderCarHealthCard==='function'?renderCarHealthCard():''}
-      ${typeof renderDieselFapTip==='function'?renderDieselFapTip():''}
+      ${hl.tips!==false&&typeof renderDieselFapTip==='function'?renderDieselFapTip():''}
       <div id="easyVehicle"></div>
-      ${typeof renderVirtualFuelGaugeCard==='function'?renderVirtualFuelGaugeCard():''}
-      ${typeof renderQuickOdometerBar==='function'?renderQuickOdometerBar():''}
-      ${typeof renderWeeklyCockpitCard==='function'?renderWeeklyCockpitCard():(typeof renderWeeklyPulseCard==='function'?renderWeeklyPulseCard():'')}
-      ${typeof renderLastFuelAutonomyPill==='function'?renderLastFuelAutonomyPill():''}
+      ${hl.gauge!==false&&typeof renderVirtualFuelGaugeCard==='function'?renderVirtualFuelGaugeCard():''}
+      ${hl.quickOdo!==false&&typeof renderQuickOdometerBar==='function'?renderQuickOdometerBar():''}
+      ${hl.weeklyCockpit!==false&&(typeof renderWeeklyCockpitCard==='function'?renderWeeklyCockpitCard():(typeof renderWeeklyPulseCard==='function'?renderWeeklyPulseCard():''))||''}
+      ${hl.lastFuel!==false&&typeof renderLastFuelAutonomyPill==='function'?renderLastFuelAutonomyPill():''}
 
       <div class="easy-actions">
         <button class="easy-main" onclick="openForm('fuel')">
@@ -67,7 +71,7 @@ function renderBeginner(){
         </button>
       </div>
 
-      ${typeof renderSmartMagicBar==='function'?renderSmartMagicBar():''}
+      ${hl.magicBar!==false&&typeof renderSmartMagicBar==='function'?renderSmartMagicBar():''}
 
       <div class="quick easy-secondary" style="grid-template-columns:1fr 1fr;gap:8px">
         <button class="pill-flash" onclick="flashCompteur()">
@@ -76,8 +80,8 @@ function renderBeginner(){
         <button class="pill-police" onclick="navigate('roadCheck')">
           ${uiIcon('shield')} ${easyWords('Contrôle Routier','Police check','فحص الشرطة')}
         </button>
-        <button class="pill-accident" onclick="navigate('accidentReport')">
-          ${uiIcon('incident')} ${easyWords('Constat & Accident','Accident helper','معاينة الحادثة')}
+        <button class="pill-accident" onclick="openSosRouteModal()">
+          🚨 ${easyWords('SOS & Urgence','Roadside SOS','طوارئ الطريق')}
         </button>
         <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
           ${uiIcon('wallet')} ${easyWords('Pass Jawaz','Jawaz Pass','بطاقة جواز')}
@@ -99,9 +103,9 @@ function renderBeginner(){
       </button>
       ${typeof renderMonthlyBudgetBar==='function'?renderMonthlyBudgetBar(selectedMonth):''}
 
-      ${typeof renderMaintenanceCountdownBoard==='function'?renderMaintenanceCountdownBoard(true):''}
+      ${hl.countdown!==false&&typeof renderMaintenanceCountdownBoard==='function'?renderMaintenanceCountdownBoard(true):''}
 
-      ${typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
+      ${hl.tips!==false&&typeof renderSeasonalTip==='function'?renderSeasonalTip():''}
 
       <div class="section row">
         <h2>${easyWords('Derniers ajouts','Latest entries','آخر التسجيلات')}</h2>
