@@ -1700,7 +1700,10 @@ function renderLastFuelAutonomyPill() {
   const estKm = Math.round((lastFuel.liters / cons) * 100);
   return `
     <div class="autonomy-pill">
-      ⛽ ${spText('Dernier plein', 'Last fuel', 'آخر مازوط')} (${date(lastFuel.date)}) : <b>${money(lastFuel.cost)}</b> · ${n(lastFuel.liters, 1)} L · <b>≈ ${n(estKm)} km</b> ${spText('d’autonomie estimée', 'est. range', 'تقريباً')}
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <span>⛽ ${spText('Dernier plein', 'Last fuel', 'آخر مازوط')} <small class="muted">(${date(lastFuel.date)})</small></span>
+        <bdi dir="ltr" style="font-weight:700">${money(lastFuel.cost)} · ${n(lastFuel.liters, 1)} L · <span class="val-green">≈ ${n(estKm)} km</span></bdi>
+      </div>
     </div>
   `;
 }
@@ -2105,22 +2108,20 @@ function renderQuickOdometerBar() {
   const commutes = getEffectiveCommutes(data);
   return `
     <div class="quick-odo-bar">
-      <div style="flex:1;min-width:0">
-        <div class="row" style="margin-bottom:4px">
-          <small class="muted">🧭 ${spText('Relevé compteur rapide', '1-sec odometer', 'سجّل العداد فثانية')} ${cur > 0 ? '· <b>' + n(cur) + ' km</b>' : ''}</small>
-          <button type="button" class="link" style="padding:0;font-size:11px" onclick="openCommutesModal()">⚙️ ${spText('Mes trajets', 'My routes', 'مشاويري')}</button>
-        </div>
-        <div class="quick-odo-row">
-          <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + (commutes[0]?.km || 30)) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
-          <button type="button" class="primary" style="width:auto;margin-top:0;padding:8px 14px;min-height:40px" onclick="quickSaveOdometer()">✓</button>
-          <button type="button" class="secondary" style="width:auto;margin-top:0;padding:8px 10px;min-height:40px" onclick="flashCompteur()" aria-label="Photo">📷</button>
-        </div>
-        ${cur > 0 && commutes.length ? `
-          <div class="smart-chips" style="margin-top:8px">
-            ${commutes.map(c => `<button type="button" class="smart-chip" onclick="quickApplyCommute('${esc(c.id)}',${c.km},'${esc(c.title).replace(/'/g, '')}')">${c.icon || '🚗'} ${esc(c.title)} <b>+${c.km} km</b></button>`).join('')}
-          </div>
-        ` : ''}
+      <div class="row" style="margin-bottom:8px;gap:8px">
+        <span style="font-size:12.5px;font-weight:700">🧭 ${spText('Relevé compteur', 'Quick odometer', 'تسجيل العداد')} ${cur > 0 ? '<bdi dir="ltr" class="val-green" style="margin-inline-start:4px">' + n(cur) + ' km</bdi>' : ''}</span>
+        <button type="button" class="link" style="padding:2px 4px;font-size:11.5px" onclick="openCommutesModal()">⚙️ ${spText('Mes trajets', 'My routes', 'مشاويري')}</button>
       </div>
+      <div class="quick-odo-row">
+        <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + (commutes[0]?.km || 30)) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
+        <button type="button" class="quick-odo-save" onclick="quickSaveOdometer()" aria-label="OK">✓</button>
+        <button type="button" class="quick-odo-cam" onclick="flashCompteur()" aria-label="Photo">${typeof uiIcon === 'function' ? uiIcon('camera') : '📷'}</button>
+      </div>
+      ${cur > 0 && commutes.length ? `
+        <div class="smart-chips" style="margin-top:9px">
+          ${commutes.map(c => `<button type="button" class="smart-chip" onclick="quickApplyCommute('${esc(c.id)}',${c.km},'${esc(c.title).replace(/'/g, '')}')">${c.icon || '🚗'} ${esc(c.title)} <bdi dir="ltr" style="font-weight:800;margin-inline-start:3px">+${c.km} km</bdi></button>`).join('')}
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -2289,25 +2290,26 @@ function computeVirtualFuelGauge(d) {
 function renderVirtualFuelGaugeCard() {
   const g = computeVirtualFuelGauge(data);
   if (!g) return '';
-  const r = 42, circ = Math.PI * r;
+  const r = 40, circ = Math.PI * r;
   const dash = Math.round((g.pct / 100) * circ);
-  const strokeColor = g.status === 'red' ? '#dc2626' : g.status === 'amber' ? '#f59e0b' : '#10b981';
+  const strokeColor = g.status === 'red' ? '#ef4444' : g.status === 'amber' ? '#f59e0b' : '#22c55e';
   return `
     <div class="cockpit-gauge-card">
-      <div class="gauge-svg-wrap">
-        <svg viewBox="0 0 100 58" width="112" height="65" aria-hidden="true">
-          <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9" stroke-linecap="round"/>
-          <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" stroke="${strokeColor}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${dash} ${Math.ceil(circ)}"/>
-          <text x="50" y="42" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">${g.pct}%</text>
-          <text x="50" y="54" text-anchor="middle" fill="rgba(255,255,255,.78)" font-size="8">~${n(g.litersLeft, 1)} L / ${g.tankCap} L</text>
+      <div class="gauge-svg-wrap" dir="ltr">
+        <svg class="cockpit-gauge-svg" viewBox="0 0 100 58" width="108" height="62" aria-hidden="true">
+          <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="8.5" stroke-linecap="round"/>
+          <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="${strokeColor}" stroke-width="8.5" stroke-linecap="round" stroke-dasharray="${dash} ${Math.ceil(circ)}"/>
+          <text x="50" y="40" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">${g.pct}%</text>
+          <text x="50" y="53" text-anchor="middle" fill="rgba(255,255,255,.78)" font-size="8.2">~${n(g.litersLeft, 1)} / ${g.tankCap} L</text>
         </svg>
       </div>
-      <div style="flex:1;min-width:0">
-        <small style="opacity:.82;font-size:11px;display:block">⛽ ${spText('RÉSERVOIR ESTIMÉ (DONNÉES RÉELLES)', 'LIVE FUEL GAUGE (REAL DATA)', 'المازوط التقريبي فالريزيرفوار')}</small>
-        <strong style="display:block;font-size:21px;letter-spacing:-.5px;margin:2px 0">≈ ${n(g.rangeKm)} km ${spText('restants', 'range', 'باقية')}</strong>
-        <small style="opacity:.88;font-size:11.5px;display:block;line-height:1.4">
-          ${g.cityDaysLeft !== null ? `🏙️ <b>≈ ${g.cityDaysLeft} ${spText('jours en ville', 'city days', 'يوم فالمدينة')}</b> · ` : ''}${n(g.cons, 2)} L/100 · ${spText('au', 'at', 'عند')} ${n(g.basedOnKm)} km
-        </small>
+      <div class="gauge-info">
+        <small class="gauge-kicker">⛽ ${spText('RÉSERVOIR ESTIMÉ', 'LIVE FUEL GAUGE', 'المازوط التقريبي فالريزيرفوار')}</small>
+        <div class="gauge-range"><bdi dir="ltr">≈ ${n(g.rangeKm)} km</bdi> <span>${spText('restants', 'left', 'باقية')}</span></div>
+        <div class="gauge-meta">
+          ${g.cityDaysLeft !== null ? `<span class="gauge-tag">🏙️ ≈ ${g.cityDaysLeft} ${spText('j en ville', 'city d', 'يوم فالمدينة')}</span>` : ''}
+          <bdi dir="ltr" class="gauge-sub">${n(g.cons, 2)} L/100 · ${n(g.basedOnKm)} km</bdi>
+        </div>
       </div>
     </div>
   `;
@@ -2439,21 +2441,38 @@ function computeRealEcoScore(d) {
 
 function buildMiniSparklineSvg(daily) {
   if (!daily || daily.length < 2) return '';
-  const w = 128, h = 36, pad = 4;
+  const w = 300, h = 58, padX = 10, padTop = 8, padBot = 16;
   const max = Math.max(1, ...daily.map(x => x.km));
+  const loc = window.appLanguage === 'ar' ? 'ar-MA' : window.appLanguage === 'en' ? 'en-US' : 'fr-FR';
   const pts = daily.map((x, i) => {
-    const px = pad + (i / (daily.length - 1)) * (w - pad * 2);
-    const py = h - pad - (x.km / max) * (h - pad * 2);
-    return [Math.round(px * 10) / 10, Math.round(py * 10) / 10];
+    const px = padX + (i / (daily.length - 1)) * (w - padX * 2);
+    const py = (h - padBot) - (x.km / max) * (h - padTop - padBot);
+    const dayLbl = new Date(x.date + 'T12:00:00Z').toLocaleDateString(loc, { weekday: 'narrow' });
+    return { x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, km: x.km, lbl: dayLbl };
   });
-  const line = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
-  const area = `${line} L${pts[pts.length - 1][0]} ${h - pad} L${pts[0][0]} ${h - pad} Z`;
+  const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
+  const baseY = h - padBot;
+  const area = `${line} L${pts[pts.length - 1].x} ${baseY} L${pts[0].x} ${baseY} Z`;
+  const last = pts[pts.length - 1];
   return `
-    <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="sparkline-svg" aria-hidden="true">
-      <path d="${area}" fill="rgba(16,185,129,.2)"/>
-      <path d="${line}" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3" fill="#10b981"/>
-    </svg>
+    <div class="cockpit-spark-wrap" dir="ltr">
+      <svg viewBox="0 0 ${w} ${h}" class="cockpit-spark-svg" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="acSparkGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        <line x1="${padX}" y1="${baseY}" x2="${w - padX}" y2="${baseY}" stroke="currentColor" stroke-opacity="0.12" stroke-width="1"/>
+        <line x1="${padX}" y1="${Math.round((padTop + baseY) / 2)}" x2="${w - padX}" y2="${Math.round((padTop + baseY) / 2)}" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="3 3" stroke-width="1"/>
+        <path d="${area}" fill="url(#acSparkGrad)"/>
+        <path d="${line}" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        ${pts.map((p, idx) => idx === pts.length - 1
+          ? `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>`
+          : `<circle cx="${p.x}" cy="${p.y}" r="2.2" fill="#10b981" fill-opacity="0.75"/>`).join('')}
+        ${pts.map(p => `<text x="${p.x}" y="${h - 2}" text-anchor="middle" fill="currentColor" fill-opacity="0.55" font-size="8.5">${esc(p.lbl)}</text>`).join('')}
+      </svg>
+    </div>
   `;
 }
 
@@ -2467,9 +2486,9 @@ function openEcoScoreModal() {
     <div style="display:flex;flex-direction:column;gap:8px;margin:12px 0">
       ${eco.pillars.map(p => `
         <div class="sub-box">
-          <div class="row"><b>${esc(p.label)}</b><b class="val-green">${p.score}/100</b></div>
+          <div class="row"><b>${esc(p.label)}</b><bdi dir="ltr" class="val-green" style="font-weight:800">${p.score}/100</bdi></div>
           <div class="progress" style="margin:6px 0 4px"><i class="cap-fill ok" style="width:${p.score}%"></i></div>
-          <small class="muted">${esc(p.detail)}</small>
+          <small class="muted"><bdi dir="ltr">${esc(p.detail)}</bdi></small>
         </div>
       `).join('')}
     </div>
@@ -2489,24 +2508,29 @@ function renderWeeklyCockpitCard() {
   const prevDaily = prevRes.days > 0 ? prevRes.dailyAvg : 0;
   const deltaPct = prevDaily > 0 ? Math.round(((curRes.dailyAvg - prevDaily) / prevDaily) * 100) : null;
   const deltaBadge = deltaPct !== null
-    ? `<span class="road-check-badge ${deltaPct <= 5 ? 'ok' : 'warn'}">${deltaPct <= 0 ? '▼' : '▲'} ${deltaPct > 0 ? '+' : ''}${deltaPct}% vs S-1</span>`
+    ? `<span class="cockpit-delta ${deltaPct <= 5 ? 'ok' : 'warn'}"><bdi dir="ltr">${deltaPct <= 0 ? '▼' : '▲'} ${deltaPct > 0 ? '+' : ''}${deltaPct}%</bdi> ${spText('vs S-1', 'vs last wk', 'عن الأسبوع الفائت')}</span>`
     : '';
+  const arrow = window.appLanguage === 'ar' ? '←' : '→';
   return `
     <div class="cockpit-week-card">
-      <div class="row" style="margin-bottom:6px;gap:6px">
-        <button type="button" class="link" style="padding:0;font-weight:700;font-size:12.5px" onclick="openSmartKmModal()">🗓️ ${spText('Cette semaine', 'This week', 'هاد الأسبوع')} · ${spText('Voir détail', 'Details', 'التفصيل')} →</button>
-        ${eco ? `<button type="button" class="eco-pill-btn" onclick="openEcoScoreModal()">🏆 ${eco.total}/100</button>` : ''}
+      <div class="cockpit-head">
+        <button type="button" class="cockpit-title-btn" onclick="openSmartKmModal()">🗓️ ${spText('Cette semaine', 'This week', 'هاد الأسبوع')} <span>${spText('Détail', 'Details', 'التفصيل')} ${arrow}</span></button>
+        ${eco ? `<button type="button" class="eco-pill-btn" onclick="openEcoScoreModal()">🏆 <bdi dir="ltr">${eco.total}/100</bdi></button>` : ''}
       </div>
-      <div class="row" style="align-items:center;gap:10px" onclick="openSmartKmModal()">
-        <div style="flex:1;min-width:0">
-          <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
-            <strong style="font-size:22px;letter-spacing:-.5px">${curRes.precision === 'exact' ? '' : '≈ '}${n(curRes.estimatedKm)} km</strong>
-            ${deltaBadge}
-          </div>
-          <small class="muted" style="display:block;margin-top:2px">${n(curRes.dailyAvg, 0)} km/j · ${spText('carburant', 'fuel', 'مازوط')} ≈ <b>${money(curRes.estFuelCost)}</b></small>
-          ${prevRes.estimatedKm > 0 ? `<small class="muted" style="display:block">S-1 : ${n(prevRes.estimatedKm)} km (${n(prevRes.dailyAvg, 0)} km/j)</small>` : ''}
+      <div class="cockpit-hero-row" onclick="openSmartKmModal()">
+        <bdi dir="ltr" class="cockpit-big-km">${curRes.precision === 'exact' ? '' : '≈ '}${n(curRes.estimatedKm)} km</bdi>
+        ${deltaBadge}
+      </div>
+      <div onclick="openSmartKmModal()">${buildMiniSparklineSvg(last7)}</div>
+      <div class="cockpit-stats-2col" onclick="openSmartKmModal()">
+        <div class="cockpit-stat-box">
+          <small class="muted">${spText('Moyenne & carburant', 'Daily avg & fuel', 'المعدّل والمازوط')}</small>
+          <bdi dir="ltr"><b>${n(curRes.dailyAvg, 0)} km/j</b> · ≈ ${money(curRes.estFuelCost)}</bdi>
         </div>
-        ${buildMiniSparklineSvg(last7)}
+        <div class="cockpit-stat-box">
+          <small class="muted">${spText('Semaine dernière', 'Last week', 'الأسبوع اللي فات')}</small>
+          <bdi dir="ltr"><b>${prevRes.estimatedKm > 0 ? n(prevRes.estimatedKm) + ' km' : '—'}</b>${prevRes.dailyAvg > 0 ? ' · ' + n(prevRes.dailyAvg, 0) + ' km/j' : ''}</bdi>
+        </div>
       </div>
     </div>
   `;

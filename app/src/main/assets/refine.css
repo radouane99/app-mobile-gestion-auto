@@ -57,8 +57,31 @@ body.road-locked header,body.road-locked nav,body.road-locked #add{display:none!
 .daily-km-fill{display:block;height:100%;border-radius:6px}
 .daily-km-fill.m-exact{background:var(--green)}.daily-km-fill.m-interpolated{background:#2563eb}.daily-km-fill.m-estimated{background:#d97706}
 .daily-km-val{min-width:96px;text-align:end;white-space:nowrap}
-.cockpit-gauge-card{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#0f2a2d 0%,#154549 55%,#0e5c4a 100%);color:#ffffff;border-radius:16px;padding:12px 14px;margin:8px 0;box-shadow:0 6px 18px rgba(15,42,45,.18)}
-.gauge-svg-wrap{flex:none;display:flex;align-items:center;justify-content:center}
-.cockpit-week-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;box-shadow:0 2px 10px rgba(16,36,44,.04)}
-.eco-pill-btn{background:rgba(16,185,129,.14);color:#0f766e;border:1px solid rgba(16,185,129,.35);border-radius:20px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;width:auto;min-height:26px;margin:0}
-.sparkline-svg{flex:none;display:block}
+.cockpit-gauge-card{display:flex;align-items:center;gap:14px;background:linear-gradient(135deg,#0d262b 0%,#123f45 55%,#0e5c4a 100%);color:#ffffff;border-radius:18px;padding:14px 16px;margin:10px 0;box-shadow:0 8px 22px rgba(13,38,43,.22)}
+.gauge-svg-wrap{flex:none;width:108px;display:flex;align-items:center;justify-content:center}
+.cockpit-gauge-svg{width:108px!important;height:62px!important;flex:none;display:block}
+.gauge-info{flex:1;min-width:0}
+.gauge-kicker{display:block;font-size:10.5px;letter-spacing:.3px;opacity:.82;margin-bottom:2px}
+.gauge-range{font-size:22px;font-weight:800;letter-spacing:-.5px;line-height:1.15;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.gauge-range span{font-size:13px;font-weight:600;opacity:.88}
+.gauge-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.gauge-tag{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap}
+.gauge-sub{font-size:11px;opacity:.8;white-space:nowrap}
+.quick-odo-save{width:44px;min-height:42px;border:0;border-radius:11px;background:#10b981;color:#fff;font-size:17px;font-weight:800;cursor:pointer;flex:none;display:grid;place-items:center;margin:0;padding:0}
+.quick-odo-cam{width:44px;min-height:42px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);cursor:pointer;flex:none;display:grid;place-items:center;margin:0;padding:0}
+.cockpit-week-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:10px 0;box-shadow:0 4px 14px rgba(16,36,44,.05)}
+.cockpit-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cockpit-title-btn{background:none;border:0;padding:0;margin:0;width:auto;min-height:28px;color:var(--ink);font-size:13.5px;font-weight:800;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.cockpit-title-btn span{font-size:11.5px;font-weight:600;color:var(--green)}
+.cockpit-hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;cursor:pointer}
+.cockpit-big-km{font-size:28px;font-weight:850;letter-spacing:-.8px;line-height:1.1;color:var(--ink);white-space:nowrap}
+.cockpit-delta{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.cockpit-delta.ok{background:rgba(16,185,129,.14);color:#0f766e}
+.cockpit-delta.warn{background:rgba(245,158,11,.15);color:#b45309}
+.cockpit-spark-wrap{width:100%;margin:6px 0 10px;cursor:pointer}
+.cockpit-spark-svg{width:100%!important;height:66px!important;display:block}
+.cockpit-stats-2col{display:grid;grid-template-columns:1fr 1fr;gap:8px;cursor:pointer}
+.cockpit-stat-box{background:#f3f7f8;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.cockpit-stat-box small{font-size:10.5px;line-height:1.3}
+.cockpit-stat-box bdi{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eco-pill-btn{background:rgba(16,185,129,.14);color:#0f766e;border:1px solid rgba(16,185,129,.35);border-radius:20px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer;width:auto;min-height:28px;margin:0;white-space:nowrap;flex:none}

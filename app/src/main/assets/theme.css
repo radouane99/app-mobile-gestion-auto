@@ -120,5 +120,11 @@ html[data-theme=dark] .quick-odo-bar,html[data-theme=dark] .weekly-pulse-card{ba
 html[data-theme=dark] .undo-quick-bar{background:#16382d;border-color:#2e6b5b;color:#b2f0d5}
 html[data-theme=dark] .fap-tip-banner{background:#122938;border-color:#2d6380;color:#bce3f7}
 html[data-theme=dark] .cockpit-gauge-card{background:linear-gradient(135deg,#0b1d24 0%,#10333c 55%,#0c453a 100%);border:1px solid #245750}
-html[data-theme=dark] .cockpit-week-card{background:#162835;border-color:#304552;color:#e4edf4}
+html[data-theme=dark] .cockpit-week-card{background:#132430;border-color:#294150;color:#e4edf4}
+html[data-theme=dark] .cockpit-title-btn,html[data-theme=dark] .cockpit-big-km{color:#f0f6fa}
+html[data-theme=dark] .cockpit-title-btn span{color:#5ce0b8}
+html[data-theme=dark] .cockpit-delta.ok{background:rgba(16,185,129,.22);color:#6ee7b7}
+html[data-theme=dark] .cockpit-delta.warn{background:rgba(245,158,11,.22);color:#fcd34d}
+html[data-theme=dark] .cockpit-stat-box{background:#192e3c;border-color:#2c4657;color:#e4edf4}
+html[data-theme=dark] .quick-odo-cam{background:#192e3c;border-color:#2c4657;color:#dce8f0}
 html[data-theme=dark] .eco-pill-btn{background:rgba(16,185,129,.22);color:#6ee7b7;border-color:#2e7d68}
