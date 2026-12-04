@@ -1509,21 +1509,27 @@ function computeSmartStations() {
   const cutoff = L.addMonths(L.day(), -3);
   const recent = fuels.filter(e => e.date >= cutoff);
   const avg3m = recent.length ? recent.reduce((s, e) => s + e.cost, 0) / recent.reduce((s, e) => s + e.liters, 0) : lastPrice;
-  return { stations, cheapest: stations[0] || null, lastPrice, avg3m, delta: lastPrice - avg3m };
+  const allPrices = fuels.map(e => e.cost / e.liters);
+  const minPrice = Math.min(...allPrices), maxPrice = Math.max(...allPrices);
+  const totalLiters = fuels.reduce((s, e) => s + e.liters, 0);
+  const totalCost = fuels.reduce((s, e) => s + e.cost, 0);
+  const savedVsMax = maxPrice > minPrice ? Math.max(0, Math.round(totalLiters * maxPrice - totalCost)) : 0;
+  return { stations, cheapest: stations[0] || null, priciest: stations.length > 1 ? stations[stations.length - 1] : null, lastPrice, avg3m, delta: lastPrice - avg3m, minPrice, maxPrice, savedVsMax };
 }
 
 function renderSmartStationInsight() {
   const info = computeSmartStations();
-  if (!info || (!info.stations.length && Math.abs(info.delta) < 0.01)) return '';
+  if (!info || (!info.stations.length && Math.abs(info.delta) < 0.01 && info.savedVsMax <= 0)) return '';
   return `
     <section class="card" style="margin-top:14px">
       <div class="row" style="margin-bottom:8px">
         <h3 style="margin:0">⛽ ${spText('Analyse Stations & Prix du Litre', 'Smart Fuel Station Insight', 'مقارنة المحطات وثمن اللتر')}</h3>
-        <span class="road-check-badge ${info.delta <= 0 ? 'ok' : 'warn'}">${info.delta <= 0 ? '▼' : '▲'} ${info.delta >= 0 ? '+' : ''}${n(info.delta, 2)} DH/L</span>
+        <span class="road-check-badge ${info.delta <= 0 ? 'ok' : 'warn'}"><bdi dir="ltr">${info.delta <= 0 ? '▼' : '▲'} ${info.delta >= 0 ? '+' : ''}${n(info.delta, 2)} DH/L</bdi></span>
       </div>
       <p class="muted" style="margin:0 0 10px">${spText(`Dernier plein : ${money(info.lastPrice)}/L · Moyenne 3 mois : ${money(info.avg3m)}/L.`, `Last fill-up: ${money(info.lastPrice)}/L · 3-month avg: ${money(info.avg3m)}/L.`, `آخر تعبئة: ${money(info.lastPrice)}/لتر · معدل 3 شهور: ${money(info.avg3m)}/لتر.`)}</p>
-      ${info.cheapest ? `<div class="sub-box" style="margin-bottom:8px;border-color:var(--green)">🏆 <b>${esc(info.cheapest.name)}</b> — ${spText('la plus économique chez vous', 'best average price', 'الأرخص حسب تعبئاتك')} : <b class="val-green">${money(info.cheapest.avgPrice)}/L</b> (${info.cheapest.count} ${spText('pleins', 'fill-ups', 'تعبئات')})</div>` : ''}
-      ${info.stations.length > 1 ? `<div class="station-grid">${info.stations.map(s => `<div class="station-card"><b>${esc(s.name)}</b><strong>${n(s.avgPrice, 2)} DH/L</strong><small>${s.count}× · ${n(s.liters, 1)} L</small></div>`).join('')}</div>` : ''}
+      ${info.savedVsMax >= 5 ? `<div class="sub-box" style="margin-bottom:8px">💸 ${spText('Fourchette réelle payée', 'Real price range paid', 'أرخص وأغلى ثمن عمّرتي بيه')} : <bdi dir="ltr"><b>${n(info.minPrice, 2)}</b> → <b>${n(info.maxPrice, 2)} DH/L</b></bdi> · <span class="val-green">${spText('Économisé vs prix max', 'Saved vs max price', 'وفّرتي مقارنة بأغلى ثمن')} : <bdi dir="ltr"><b>≈ ${money(info.savedVsMax)}</b></bdi></span></div>` : ''}
+      ${info.cheapest ? `<div class="sub-box" style="margin-bottom:8px;border-color:var(--green)">🏆 <b>${esc(info.cheapest.name)}</b> — ${spText('la plus économique chez vous', 'best average price', 'الأرخص حسب تعبئاتك')} : <bdi dir="ltr" class="val-green"><b>${money(info.cheapest.avgPrice)}/L</b></bdi> (${info.cheapest.count} ${spText('pleins', 'fill-ups', 'تعبئات')})</div>` : ''}
+      ${info.stations.length > 1 ? `<div class="station-grid">${info.stations.map(s => `<div class="station-card"><b>${esc(s.name)}</b><strong dir="ltr">${n(s.avgPrice, 2)} DH/L</strong><small dir="ltr">${s.count}× · ${n(s.liters, 1)} L</small></div>`).join('')}</div>` : ''}
     </section>
   `;
 }
@@ -2110,7 +2116,10 @@ function renderQuickOdometerBar() {
     <div class="quick-odo-bar">
       <div class="row" style="margin-bottom:8px;gap:8px">
         <span style="font-size:12.5px;font-weight:700">🧭 ${spText('Relevé compteur', 'Quick odometer', 'تسجيل العداد')} ${cur > 0 ? '<bdi dir="ltr" class="val-green" style="margin-inline-start:4px">' + n(cur) + ' km</bdi>' : ''}</span>
-        <button type="button" class="link" style="padding:2px 4px;font-size:11.5px" onclick="openCommutesModal()">⚙️ ${spText('Mes trajets', 'My routes', 'مشاويري')}</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="link" style="padding:2px 4px;font-size:11.5px" onclick="openSmartRemindersModal()" aria-label="Rappel">🔔</button>
+          <button type="button" class="link" style="padding:2px 4px;font-size:11.5px" onclick="openCommutesModal()">⚙️ ${spText('Mes trajets', 'My routes', 'مشاويري')}</button>
+        </div>
       </div>
       <div class="quick-odo-row">
         <input id="quickOdoInput" type="number" inputmode="numeric" min="${Math.max(1, cur)}" max="9999999" step="1" placeholder="${cur > 0 ? String(cur + (commutes[0]?.km || 30)) : '65000'}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickSaveOdometer()}">
@@ -2534,4 +2543,178 @@ function renderWeeklyCockpitCard() {
       </div>
     </div>
   `;
+}
+
+// ===========================================================================
+// 18. RAPPELS INTELLIGENTS + DIRECT REPLY + COÛT RÉEL D'UN TRAJET (v3.21)
+// ===========================================================================
+window.syncFromNativeStore = function() {
+  try {
+    if (!window.Android?.load) return;
+    const raw = Android.load();
+    if (!raw || raw === 'INVALID') return;
+    const parsed = JSON.parse(raw);
+    if (parsed && L.valid(parsed) && (parsed.entries?.length !== data.entries?.length || JSON.stringify(parsed.entries?.at(-1)) !== JSON.stringify(data.entries?.at(-1)))) {
+      data = parsed;
+      render();
+    }
+  } catch (e) {}
+};
+
+function getSmartReminderSettings() {
+  const def = { enabled: false, allowed: true, mode: 'smart3', hour: 20, minute: 0, weeklyDigest: true, lowFuelAlert: true };
+  try {
+    if (window.Android?.getSmartReminderPrefs) {
+      return { ...def, ...JSON.parse(Android.getSmartReminderPrefs() || '{}') };
+    }
+    const raw = localStorage.getItem('autocarnet-smart-reminders');
+    if (raw) return { ...def, ...JSON.parse(raw) };
+  } catch (e) {}
+  return def;
+}
+
+function openSmartRemindersModal() {
+  const st = getSmartReminderSettings();
+  const hh = String(st.hour ?? 20).padStart(2, '0');
+  const mm = String(st.minute ?? 0).padStart(2, '0');
+  const timeVal = `${hh}:${mm}`;
+  $('form').dataset.mode = 'smartReminders';
+  $('formtitle').textContent = spText('Rappels Intelligents & Direct Reply', 'Smart Reminders & Direct Reply', 'التذكيرات الذكية والرد المباشر');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Choisissez votre heure préférée. Si vous avez déjà noté votre compteur aujourd’hui, aucun rappel ne vous dérange ! Vous pouvez répondre directement depuis la notification sans ouvrir l’app.', 'Pick your preferred hour. Silent if you already logged today! Reply directly from the notification without opening the app.', 'ختار الساعة اللي كتناسبك (مثلاً ملي كتوصل للدار). إلا كنتي أصلاً سجلتي اليوم ما كيصدّعكش، وتقدر تردّ بالرقم مباشرة من الإشعار بلا ما تحل التطبيق!')}</p>
+    <div class="card" style="margin:12px 0">
+      <label for="srMode">${spText('Fréquence du rappel compteur', 'Odometer reminder mode', 'وتيرة تذكير العداد')}</label>
+      <select id="srMode">
+        <option value="daily" ${st.mode === 'daily' ? 'selected' : ''}>⏰ ${spText('Chaque jour à mon heure choisie', 'Every day at my chosen time', 'كل نهار فالساعة اللي نختارها')}</option>
+        <option value="smart3" ${st.mode === 'smart3' ? 'selected' : ''}>🧠 ${spText('Intelligent (seulement après 3 j d’oubli)', 'Smart (only after 3 missed days)', 'ذكي (غير إلا نسيت 3 أيام)')}</option>
+        <option value="off" ${st.mode === 'off' ? 'selected' : ''}>🔕 ${spText('Désactivé', 'Off', 'مطفي')}</option>
+      </select>
+      <label for="srTime" style="margin-top:10px">${spText('Heure du rappel quotidien', 'Daily reminder time', 'ساعة التذكير اليومي')}</label>
+      <input id="srTime" type="time" value="${timeVal}">
+      <div class="smart-chips" style="margin-top:8px">
+        ${['19:00', '20:00', '21:00', '22:00'].map(t => `<button type="button" class="smart-chip ${timeVal === t ? 'selected' : ''}" onclick="$('srTime').value='${t}'">🕗 ${t}</button>`).join('')}
+      </div>
+      <label class="check" style="margin-top:12px"><input id="srDigest" type="checkbox" ${st.weeklyDigest ? 'checked' : ''}> 🗓️ ${spText('Résumé automatique chaque dimanche soir', 'Sunday evening weekly digest', 'ملخّص تلقائي كل أحد فالعشية')}</label>
+      <label class="check" style="margin-top:8px"><input id="srLowFuel" type="checkbox" ${st.lowFuelAlert ? 'checked' : ''}> ⛽ ${spText('Alerte réservoir estimé bas (< 20 %)', 'Low virtual fuel tank alert (< 20%)', 'تنبيه ملي الريزيرفوار يهبط تحت 20%')}</label>
+    </div>
+    <button type="submit" class="primary">✓ ${spText('Enregistrer mes rappels', 'Save reminder settings', 'حفظ إعدادات التذكير')}</button>
+    <button type="button" class="secondary" onclick="testDirectReplyNotification()">🔔 ${spText('Tester la notification Direct Reply maintenant', 'Test Direct Reply notification now', 'جرّب إشعار الرد المباشر دابا')}</button>
+  `;
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const mode = $('srMode')?.value || 'smart3';
+    const [hStr, mStr] = ($('srTime')?.value || '20:00').split(':');
+    const hour = Math.max(0, Math.min(23, Number(hStr) || 20));
+    const minute = Math.max(0, Math.min(59, Number(mStr) || 0));
+    const weeklyDigest = !!$('srDigest')?.checked;
+    const lowFuelAlert = !!$('srLowFuel')?.checked;
+    const cfg = { enabled: mode !== 'off' || weeklyDigest || lowFuelAlert, mode, hour, minute, weeklyDigest, lowFuelAlert };
+    try { localStorage.setItem('autocarnet-smart-reminders', JSON.stringify(cfg)); } catch (e) {}
+    if (window.Android?.saveSmartReminderPrefs) {
+      Android.saveSmartReminderPrefs(mode, hour, minute, weeklyDigest, lowFuelAlert);
+    }
+    closeForm();
+    toast(`🔔 ${spText(`Rappels enregistrés (${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}).`, `Reminders saved (${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}).`, `تم الحفظ (${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}).`)}`);
+  };
+  if (!$('dialog').open) $('dialog').showModal();
+}
+
+function testDirectReplyNotification() {
+  if (window.Android?.testOdometerNotification) {
+    Android.testOdometerNotification();
+    toast(spText('Notification envoyée ! Regardez votre barre en haut pour tester la réponse directe.', 'Notification sent! Swipe down to try Direct Reply.', 'تصيفط الإشعار! هبّط شريط الإشعارات باش تجرّب الرد المباشر.'));
+  } else {
+    toast(spText('Disponible sur votre téléphone Android (APK installé).', 'Available on Android device.', 'هاد الميزة كتخدم مباشرة على تلفونك Android.'));
+  }
+}
+
+function computeRealTripCost(d, km, opts = {}) {
+  const src = d || data;
+  const dist = Math.max(0, Number(km) || 0);
+  const cons = L.consumption(src) || 5.5;
+  const lastFuel = (src.entries || []).filter(e => e.type === 'fuel' && e.liters > 0 && e.cost > 0).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const unitPrice = lastFuel ? (lastFuel.cost / lastFuel.liters) : getSmartFuelPrice();
+  const liters = Math.round((dist * cons / 100) * 100) / 100;
+  const fuelCost = Math.round(liters * unitPrice * 100) / 100;
+  const toll = Math.max(0, Number(opts.toll) || 0);
+  const prov = computeMonthlyProvision();
+  const pace = computeMedianCityDailyKm(src);
+  const monthlyKm = pace.cityDailyKm >= 5 ? (pace.cityDailyKm * 30.4) : 1000;
+  const fixedPerKm = prov.totalMonthly > 0 && monthlyKm > 0 ? (prov.totalMonthly / monthlyKm) : 0;
+  const wearShare = Math.round(dist * fixedPerKm * 100) / 100;
+  const directTotal = Math.round((fuelCost + toll) * 100) / 100;
+  const fullTotal = Math.round((fuelCost + toll + wearShare) * 100) / 100;
+  return {
+    dist, cons: Math.round(cons * 100) / 100, unitPrice: Math.round(unitPrice * 100) / 100,
+    liters, fuelCost, toll, wearShare, directTotal, fullTotal,
+    perKmDirect: dist > 0 ? Math.round((directTotal / dist) * 100) / 100 : 0,
+    perKmFull: dist > 0 ? Math.round((fullTotal / dist) * 100) / 100 : 0
+  };
+}
+
+function openTripCostModal() {
+  const pace = computeMedianCityDailyKm(data);
+  const defaultDaily = pace.cityDailyKm >= 5 ? Math.round(pace.cityDailyKm) : 30;
+  $('form').dataset.mode = 'tripCost';
+  $('formtitle').textContent = spText('Coût Réel d’un Trajet / Travail', 'Real Trip & Commute Cost', 'شحال كيتقام عليّ المشوار / الخدمة؟');
+  $('form').innerHTML = `
+    <p class="muted">${spText('Calculé 100 % avec votre vraie consommation, votre dernier prix carburant et vos frais fixes réels.', 'Calculated 100% from your real fuel rate, pump price and fixed costs.', 'محسوب 100% من استهلاكك الحقيقي، آخر ثمن مازوط، ومصاريفك الثابتة.')}</p>
+    <div class="smart-chips" style="margin:8px 0 10px">
+      <button type="button" class="smart-chip selected" id="tcModeWork" onclick="tcSwitchMode('work')">🏢 ${spText('Trajet Travail / Mois', 'Monthly Commute', 'طريق الخدمة فالشهر')}</button>
+      <button type="button" class="smart-chip" id="tcModeTrip" onclick="tcSwitchMode('trip')">🛣️ ${spText('Voyage / Trajet unique', 'Single Trip', 'سفر / مشوار واحد')}</button>
+    </div>
+    <div id="tcWorkInputs" class="fields">
+      <div>${field('tcDailyKm', spText('Km / jour (A/R)', 'Km / day (round-trip)', 'كم / يوم (ذهاب وإياب)'), 'number', defaultDaily, 'min="1" max="500" step="1" oninput="updateTripCostPreview()"')}</div>
+      <div>${field('tcWorkDays', spText('Jours / mois', 'Days / month', 'أيام / شهر'), 'number', 22, 'min="1" max="31" step="1" oninput="updateTripCostPreview()"')}</div>
+    </div>
+    <div id="tcTripInputs" hidden>
+      <div class="fields">
+        <div>${field('tcTripKm', spText('Distance aller (km)', 'One-way km', 'المسافة (كم)'), 'number', 120, 'min="1" max="5000" step="1" oninput="updateTripCostPreview()"')}</div>
+        <div>${field('tcToll', spText('Péage Jawaz (DH)', 'Highway toll (DH)', 'البيياج (درهم)'), 'number', 0, 'min="0" max="2000" step="1" oninput="updateTripCostPreview()"')}</div>
+      </div>
+      <label class="check" style="margin-top:6px"><input id="tcRoundTrip" type="checkbox" checked onchange="updateTripCostPreview()"> 🔁 ${spText('Aller-Retour (×2)', 'Round-trip (×2)', 'ذهاب وإياب (×2)')}</label>
+    </div>
+    <div id="tcResultBox" style="margin-top:12px"></div>
+    <button type="button" class="secondary" style="margin-top:10px" onclick="closeForm()">${spText('Fermer', 'Close', 'إغلاق')}</button>
+  `;
+  window._tcMode = 'work';
+  window.tcSwitchMode = m => {
+    window._tcMode = m;
+    $('tcModeWork')?.classList.toggle('selected', m === 'work');
+    $('tcModeTrip')?.classList.toggle('selected', m === 'trip');
+    if ($('tcWorkInputs')) $('tcWorkInputs').hidden = m !== 'work';
+    if ($('tcTripInputs')) $('tcTripInputs').hidden = m !== 'trip';
+    updateTripCostPreview();
+  };
+  window.updateTripCostPreview = () => {
+    const isWork = window._tcMode === 'work';
+    const km = isWork
+      ? (Number($('tcDailyKm')?.value || 0) * Number($('tcWorkDays')?.value || 22))
+      : (Number($('tcTripKm')?.value || 0) * ($('tcRoundTrip')?.checked ? 2 : 1));
+    const toll = isWork ? 0 : (Number($('tcToll')?.value || 0) * ($('tcRoundTrip')?.checked ? 2 : 1));
+    const r = computeRealTripCost(data, km, { toll });
+    const box = $('tcResultBox');
+    if (!box) return;
+    box.innerHTML = `
+      <div class="provision-card" style="margin-top:0">
+        <small class="muted">${isWork ? spText('COÛT MENSUEL RÉEL DU TRAJET', 'REAL MONTHLY COMMUTE COST', 'تكلفة طريق الخدمة فالشهر') : spText('COÛT RÉEL DU TRAJET', 'REAL TRIP COST', 'التكلفة الحقيقية للمشوار')} · <bdi dir="ltr"><b>${n(r.dist)} km</b></bdi></small>
+        <div class="grid" style="margin-top:8px;gap:8px">
+          <div class="sub-box">
+            <small class="muted">⛽ ${spText('Carburant + péage', 'Fuel + toll', 'مازوط + بيياج')}</small>
+            <strong style="display:block;font-size:20px;color:var(--green)"><bdi dir="ltr">${money(r.directTotal)}</bdi></strong>
+            <small class="muted"><bdi dir="ltr">${n(r.liters, 1)} L · ${n(r.cons, 2)} L/100 · ${n(r.unitPrice, 2)} DH/L</bdi></small>
+          </div>
+          <div class="sub-box">
+            <small class="muted">📊 ${spText('Coût total (avec fixes)', 'Full cost (incl. fixed)', 'التكلفة الشاملة (بالتأمين/الصيانة)')}</small>
+            <strong style="display:block;font-size:20px"><bdi dir="ltr">${money(r.fullTotal)}</bdi></strong>
+            <small class="muted"><bdi dir="ltr">${n(r.perKmFull, 2)} DH/km</bdi>${r.wearShare > 0 ? ` (+${money(r.wearShare)})` : ''}</small>
+          </div>
+        </div>
+        ${!isWork && r.directTotal > 0 ? `<small class="muted" style="display:block;margin-top:8px">👥 ${spText('Covoiturage', 'Carpool split', 'تقسيم المصاريف')} : <bdi dir="ltr">÷2 = <b>${money(r.directTotal / 2)}</b> · ÷3 = <b>${money(r.directTotal / 3)}</b> · ÷4 = <b>${money(r.directTotal / 4)}</b></bdi></small>` : ''}
+      </div>
+    `;
+  };
+  updateTripCostPreview();
+  $('form').onsubmit = ev => { ev.preventDefault(); closeForm(); };
+  if (!$('dialog').open) $('dialog').showModal();
 }

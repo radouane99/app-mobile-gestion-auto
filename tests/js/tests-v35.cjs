@@ -205,4 +205,13 @@ assert.equal(getEffectiveCommutes(kmData)[0].km, 24);
 global.data = kmData;
 const eco = computeRealEcoScore(kmData);
 assert.ok(eco && eco.total >= 70 && eco.pillars.length >= 2);
-console.log('Morocco, Dashboard KM Tracker, v3.14–v3.20 tests passed (Cockpit Gauge, Sparkline, Eco-Score, Commutes)!');
+
+// 11. Tests v3.21 (Real Trip/Commute Cost Calculator & Station Savings)
+const trip = computeRealTripCost(kmData, 600, { toll: 40 });
+assert.equal(trip.cons, 5);
+assert.equal(trip.liters, 30);
+assert.ok(trip.directTotal > 40 && trip.fullTotal >= trip.directTotal);
+global.data = tcoData;
+const stSav = computeSmartStations();
+assert.ok(stSav.minPrice < stSav.maxPrice && stSav.savedVsMax >= 10);
+console.log('Morocco, Dashboard KM Tracker, v3.14–v3.21 tests passed (Cockpit, Direct Reply, Trip Cost, Station Savings)!');

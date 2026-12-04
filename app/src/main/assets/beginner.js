@@ -82,6 +82,12 @@ function renderBeginner(){
         <button class="secondary" style="margin-top:0" onclick="navigate('jawaz')">
           ${uiIcon('wallet')} ${easyWords('Pass Jawaz','Jawaz Pass','بطاقة جواز')}
         </button>
+        <button class="secondary" style="margin-top:0" onclick="navigate('parking')">
+          ${uiIcon('car')} ${easyWords('Parking & Sabot','Parking & Timer','باركينغ ومؤقت')}
+        </button>
+        <button class="secondary" style="margin-top:0" onclick="openTripCostModal()">
+          ${uiIcon('chart')} ${easyWords('Coût Trajet','Trip Cost','تكلفة المشوار')}
+        </button>
       </div>
 
       <div id="easyFollowup"></div>
