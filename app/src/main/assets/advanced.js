@@ -40,7 +40,59 @@ function openReserve(id){$('form').dataset.mode='reserve';const r=(data.reserves
 function seedReserves(){const list=[...(data.reserves||[])];for(const type of ['insurance','vignette','inspection']){const e=L.sorted(data).filter(e=>e.type===type).at(-1);if(!e)continue;const due=e.reminderDate||e.coverageEnd;if(!due||list.some(r=>r.source===e.id))continue;list.push({id:crypto.randomUUID(),source:e.id,title:labels[type]+' · renouvellement',amount:e.cost,saved:0,dueDate:due});}if(list.length===(data.reserves||[]).length){toast('Aucune nouvelle échéance avec montant et date.');return;}commitSection('reserves',list);}
 function appendCostKm(){const c=L.costPerKm(data),section=document.createElement('section');section.innerHTML=`<div class="section"><h2>Coût enregistré par kilomètre</h2></div><div class="card metric"><strong>${c?money(c.value):'—'} <span>/ km</span></strong>${c?`<p class="muted">${money(c.total)} / ${n(c.km)} km<br>Du ${date(c.from)} au ${date(c.to)}<br>Carburant seul : ${money(c.fuelValue)} / km</p>`:'<p class="muted">Ajoutez un relevé supérieur au compteur de référence pour calculer ce coût.</p>'}<p class="muted">Dépenses payées et enregistrées entre les dates des compteurs, depuis votre référence. Les frais manquants et la dépréciation ne sont pas estimés. Les anciennes dépenses antérieures à la référence sont exclues.</p></div>`;$('main').appendChild(section);}
 function tireReminderCards(){return [['front','Pneus avant'],['rear','Pneus arrière']].map(([position,title])=>{const e=L.tireLast(data,position);if(!e)return `<div class="card" style="margin-bottom:12px"><h3>◎ ${title}</h3><p class="muted">Dernier montage à renseigner.</p><button class="link" onclick="openTire('${position}')">＋ Ajouter le montage</button></div>`;const nextKm=e.km+data.vehicle.tireInterval,nextDate=L.addMonths(e.date,data.vehicle.tireMonths),due=currentKm()>=nextKm||L.day()>=nextDate;return `<div class="card" style="margin-bottom:12px"><div class="row"><h3>◎ ${title}</h3><span class="badge ${due?'due':''}">${due?'À prévoir':'Suivi actif'}</span></div><p><b>${n(nextKm)} km</b> <span class="muted">ou ${date(nextDate)}</span></p><p class="muted">Dernier montage : ${date(e.date)} · ${n(e.km)} km</p><button class="link" onclick="garageTab='tires';navigate('garage')">Voir les pneus →</button></div>`;}).join('');}
-function installJournalSearch(){const search=document.createElement('input');search.id='journalSearch';search.type='search';search.placeholder='Rechercher une note ou une opération';search.value=searchText;search.setAttribute('aria-label','Rechercher dans le journal du mois');search.style.marginBottom='14px';const card=$('main').querySelector('.card');card.before(search);const apply=()=>{const q=search.value.trim().toLocaleLowerCase('fr');searchText=search.value;card.querySelectorAll('.entry').forEach(row=>row.hidden=!row.textContent.toLocaleLowerCase('fr').includes(q));};search.oninput=apply;apply();const exportButton=document.createElement('button');exportButton.className='secondary';exportButton.textContent='↓ Exporter les dépenses du mois (CSV)';exportButton.onclick=exportCsv;$('main').appendChild(exportButton);}
+function installJournalSearch(){
+  const tx=(fr,en,ar)=>window.appLanguage==='ar'?ar:window.appLanguage==='en'?en:fr;
+  const wrap=document.createElement('div');wrap.className='journal-tools';
+  const search=document.createElement('input');search.id='journalSearch';search.type='search';
+  search.placeholder=tx('🔍 Rechercher : Afriquia, Voyage, 2026-11…','🔍 Search: Afriquia, Trip, Wash…','🔍 بحث: Afriquia، Voyage، غسيل…');
+  search.value=searchText;search.setAttribute('aria-label',search.placeholder);
+  const cats=[
+    ['all',tx('Tout','All','الكل')],
+    ['fuel','⛽ '+tx('Carburant','Fuel','مازوط')],
+    ['maint','🔧 '+tx('Entretien','Service','صيانة')],
+    ['docs','📄 '+tx('Papiers','Papers','وثائق')],
+    ['city','🅿️ '+tx('Ville','City','مدينة')],
+    ['reading','🧭 '+tx('Compteur','Odometer','عداد')]
+  ];
+  window.journalCatFilter=window.journalCatFilter||'all';
+  const chips=document.createElement('div');chips.className='smart-chips';chips.style.margin='8px 0';
+  chips.innerHTML=cats.map(([k,l])=>`<button type="button" class="smart-chip ${window.journalCatFilter===k?'selected':''}" data-jcat="${k}">${l}</button>`).join('');
+  const sumBar=document.createElement('div');sumBar.id='journalSumBar';sumBar.className='autonomy-pill';sumBar.style.margin='4px 0 12px';
+  wrap.appendChild(search);wrap.appendChild(chips);wrap.appendChild(sumBar);
+  const card=$('main').querySelector('.card');if(!card)return;
+  const oldFilter=$('main').querySelector('.filter');if(oldFilter)oldFilter.hidden=true;
+  card.before(wrap);
+  const inCat=(type,cat)=>{
+    if(cat==='all')return true;
+    if(cat==='fuel')return type==='fuel';
+    if(cat==='reading')return type==='reading';
+    if(cat==='docs')return ['insurance','vignette','inspection'].includes(type);
+    if(cat==='city')return ['parking','wash','subscription'].includes(type);
+    if(cat==='maint')return ['oil','tires','repair','brakes','battery','distribution','fuelfilter','airfilter','cabinfilter','electrical','rotation','alignment'].includes(type);
+    return true;
+  };
+  const apply=()=>{
+    const q=search.value.trim().toLocaleLowerCase('fr');searchText=search.value;
+    const cat=window.journalCatFilter||'all';
+    let count=0,total=0,liters=0;
+    card.querySelectorAll('.entry').forEach(row=>{
+      const id=row.dataset.entryId,tp=row.dataset.entryType||'';
+      const e=id?(data.entries||[]).find(x=>x.id===id):null;
+      const hay=(row.textContent+' '+(e?.note||'')+' '+(e?.date||'')).toLocaleLowerCase('fr');
+      const ok=inCat(tp,cat)&&(!q||hay.includes(q));
+      row.hidden=!ok;
+      if(ok){count++;if(e){total+=(e.cost||0);if(e.type==='fuel'&&e.liters>0)liters+=e.liters;}}
+    });
+    sumBar.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap"><span>📋 <b>${count}</b> ${tx(count>1?'opérations':'opération',count>1?'entries':'entry',count>1?'عمليات':'عملية')}</span><bdi dir="ltr"><b class="val-green">${money(total)}</b>${liters>0?` · <b>${n(liters,1)} L</b>`:''}</bdi></div>`;
+  };
+  chips.querySelectorAll('[data-jcat]').forEach(btn=>btn.addEventListener('click',()=>{
+    window.journalCatFilter=btn.dataset.jcat;
+    chips.querySelectorAll('[data-jcat]').forEach(b=>b.classList.toggle('selected',b===btn));
+    apply();
+  }));
+  search.oninput=apply;apply();
+  const exportButton=document.createElement('button');exportButton.className='secondary';exportButton.textContent='↓ '+tx('Exporter les dépenses du mois (CSV)','Export month expenses (CSV)','تصدير مصاريف الشهر (CSV)');exportButton.onclick=exportCsv;$('main').appendChild(exportButton);
+}
 function expenseCsv(){const quote=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\uFEFF'+[['Date','Type','Compteur km','Montant DH','Litres','Note'],...L.sorted(data).filter(e=>e.date.startsWith(month)&&e.cost>0).map(e=>[e.date,labels[e.type],e.hasKm===false?'':e.km,e.cost.toFixed(2),e.type==='fuel'?e.liters:'',e.note])].map(row=>row.map(quote).join(';')).join('\r\n');}
 function exportCsv(){const csv=expenseCsv();if(window.Android&&Android.exportCsv)Android.exportCsv(csv,month);else{const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='AutoCarnet-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}
 function appendAutoBackup(){const section=document.createElement('section');section.innerHTML=`<div class="section"><h2>Sauvegarde automatique</h2></div><div class="card"><p id="backupStatus" class="muted"></p><p class="muted">Rapport PDF du mois terminé généré automatiquement dans le même dossier. Les mois manqués depuis l’activation sont rattrapés à la prochaine exécution. Les rapports PDF restent conservés.</p><p class="muted">Choisissez un dossier dédié. Copie ZIP avec photos après les changements et contrôle quotidien, selon les possibilités d’Android. Pour une copie hors téléphone, choisissez un dossier distant compatible ou synchronisez ce dossier avec votre service cloud. Un dossier local seul ne protège pas contre la perte du téléphone.</p><button class="secondary" onclick="if(window.Android&&Android.chooseBackupFolder){if(save())Android.chooseBackupFolder();}else toast('Disponible dans l’APK Android.')">Choisir le dossier et activer</button><button class="secondary" onclick="if(window.Android&&Android.backupNow)Android.backupNow()">Sauvegarder maintenant</button><button class="secondary" onclick="if(window.Android&&Android.disableAutoBackup)Android.disableAutoBackup()">Désactiver les copies automatiques</button><p class="muted">Les 3 dernières copies automatiques créées par l’application sont conservées. Vos autres fichiers ne sont pas modifiés. La destination reste à choisir sur votre téléphone.</p></div>`;$('main').appendChild(section);refreshBackupStatus();}

@@ -6,11 +6,11 @@ New-Item -ItemType Directory -Force "$stage\java", "$stage\assets", "$stage\res"
 Copy-Item app\src\main\assets\* "$stage\assets" -Recurse -Force
 Copy-Item app\src\main\res\* "$stage\res" -Recurse -Force
 Copy-Item personal\overlay\personal.js "$stage\assets\personal.js" -Force
-$utf8=[System.Text.UTF8Encoding]::new($false)
-foreach($file in Get-ChildItem app\src\main\java\ma\autocarnet -Filter *.java){$source=[IO.File]::ReadAllText($file.FullName).Replace('ma.autocarnet','ma.autocarnet.radouane');[IO.File]::WriteAllText((Join-Path "$stage\java" $file.Name),$source,$utf8)}
-$manifest=[IO.File]::ReadAllText("$PSScriptRoot\app\src\main\AndroidManifest.xml").Replace('ma.autocarnet','ma.autocarnet.radouane').Replace('versionCode="47"','versionCode="27"').Replace('versionName="3.22"','versionName="3.22-Radouane.27"')
-[IO.File]::WriteAllText("$stage\AndroidManifest.xml",$manifest,$utf8)
-if(Test-Path "$stage\res\xml\shortcuts.xml"){[IO.File]::WriteAllText("$stage\res\xml\shortcuts.xml",[IO.File]::ReadAllText("$stage\res\xml\shortcuts.xml").Replace('ma.autocarnet','ma.autocarnet.radouane'),$utf8)}
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+foreach ($file in Get-ChildItem app\src\main\java\ma\autocarnet -Filter *.java) { $source = [IO.File]::ReadAllText($file.FullName).Replace('ma.autocarnet', 'ma.autocarnet.radouane'); [IO.File]::WriteAllText((Join-Path "$stage\java" $file.Name), $source, $utf8) }
+$manifest = [IO.File]::ReadAllText("$PSScriptRoot\app\src\main\AndroidManifest.xml").Replace('ma.autocarnet', 'ma.autocarnet.radouane').Replace('versionCode="48"', 'versionCode="28"').Replace('versionName="3.23"', 'versionName="3.23-Radouane.28"')
+[IO.File]::WriteAllText("$stage\AndroidManifest.xml", $manifest, $utf8)
+if (Test-Path "$stage\res\xml\shortcuts.xml") { [IO.File]::WriteAllText("$stage\res\xml\shortcuts.xml", [IO.File]::ReadAllText("$stage\res\xml\shortcuts.xml").Replace('ma.autocarnet', 'ma.autocarnet.radouane'), $utf8) }
 & node personal\prepare-personal.cjs
 if ($LASTEXITCODE -ne 0) { throw 'Préparation personnelle échouée' }
 $jdk = 'C:\Program Files\Android\openjdk\jdk-21.0.8'
